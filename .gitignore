@@ -20,3 +20,7 @@ local.properties
 *.log
 .DS_Store
 Thumbs.db
+CLAUDE.md
+
+# Cliente generado por Prisma
+api/generated/
