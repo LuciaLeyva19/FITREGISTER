@@ -1,0 +1,38 @@
+import {
+  crearRutina,
+  listarRutinas,
+  editarRutina,
+  archivarRutina,
+  obtenerRutina,
+  obtenerRutinaActiva,
+} from "../services/rutinas.service.js";
+
+export async function crear(req, res) {
+  const rutina = await crearRutina(req.usuario.id, req.body);
+  res.status(201).json({ rutina });
+}
+
+export async function listar(req, res) {
+  const rutinas = await listarRutinas(req.usuario.id, req.consulta);
+  res.json({ rutinas });
+}
+
+export async function detalle(req, res) {
+  const rutina = await obtenerRutina(req.usuario, req.params.id);
+  res.json({ rutina });
+}
+
+export async function editar(req, res) {
+  const rutina = await editarRutina(req.usuario.id, req.params.id, req.body);
+  res.json({ rutina });
+}
+
+export async function archivar(req, res) {
+  await archivarRutina(req.usuario.id, req.params.id);
+  res.json({ mensaje: "Rutina archivada" });
+}
+
+export async function activa(req, res) {
+  const rutina = await obtenerRutinaActiva(req.usuario.id);
+  res.json({ rutina });
+}

@@ -1,0 +1,43 @@
+import express from "express";
+import cors from "cors";
+import { Scalar } from "@scalar/express-api-reference";
+
+import saludRoutes from "./routes/salud.routes.js";
+import authRoutes from "./routes/auth.routes.js";
+import clientesRoutes from "./routes/clientes.routes.js";
+import vinculosRoutes from "./routes/vinculos.routes.js";
+import ejerciciosRoutes from "./routes/ejercicios.routes.js";
+import rutinasRoutes from "./routes/rutinas.routes.js";
+import { especificacion } from "./docs/openapi.js";
+import { rutaNoEncontrada, manejarErrores } from "./middlewares/errores.js";
+
+const app = express();
+
+const origenesPermitidos = (process.env.CORS_ORIGINS || "")
+  .split(",")
+  .map((origen) => origen.trim())
+  .filter(Boolean);
+
+app.use(cors({ origin: origenesPermitidos }));
+app.use(express.json());
+
+// Documentación interactiva
+app.get("/api/v1/openapi.json", (req, res) => res.json(especificacion));
+app.use(
+  "/api/v1/docs",
+  Scalar({ url: "/api/v1/openapi.json", pageTitle: "FITREGISTER API" })
+);
+
+// Rutas
+app.use("/api/v1/salud", saludRoutes);
+app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/clientes", clientesRoutes);
+app.use("/api/v1/vinculos", vinculosRoutes);
+app.use("/api/v1/ejercicios", ejerciciosRoutes);
+app.use("/api/v1/rutinas", rutinasRoutes);
+
+// Siempre al final
+app.use(rutaNoEncontrada);
+app.use(manejarErrores);
+
+export default app;

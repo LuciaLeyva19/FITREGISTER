@@ -1,0 +1,220 @@
+import { prisma } from "../utils/prisma.js";
+import { ErrorApi } from "../utils/ErrorApi.js";
+import { obtenerEntrenadorId, obtenerClienteId } from "./perfiles.service.js";
+import { verificarClienteVinculado } from "./clientes.service.js";
+
+// Qué se trae de la base para mostrar una rutina completa, en orden
+const incluirDetalle = {
+  cliente: { include: { usuario: true } },
+  dias: {
+    orderBy: { orden: "asc" },
+    include: {
+      ejercicios: { orderBy: { orden: "asc" }, include: { ejercicio: true } },
+    },
+  },
+};
+
+// Prisma regresa los Decimal como objeto y las fechas @db.Date con hora; aquí se limpian
+const aNumero = (valor) => (valor == null ? null : Number(valor));
+const aFecha = (valor) => (valor ? valor.toISOString().slice(0, 10) : null);
+
+function rutinaResumen(rutina) {
+  return {
+    id: rutina.id,
+    nombre: rutina.nombre,
+    descripcion: rutina.descripcion,
+    fechaInicio: aFecha(rutina.fechaInicio),
+    fechaFin: aFecha(rutina.fechaFin),
+    estado: rutina.estado,
+    cliente: {
+      id: rutina.cliente.id,
+      nombre: rutina.cliente.usuario.nombre,
+      apellidos: rutina.cliente.usuario.apellidos,
+    },
+  };
+}
+
+function rutinaDetalle(rutina) {
+  return {
+    ...rutinaResumen(rutina),
+    dias: rutina.dias.map((dia) => ({
+      id: dia.id,
+      nombre: dia.nombre,
+      orden: dia.orden,
+      ejercicios: dia.ejercicios.map((asignado) => ({
+        id: asignado.id,
+        orden: asignado.orden,
+        series: asignado.series,
+        repeticiones: asignado.repeticiones,
+        pesoObjetivoKg: aNumero(asignado.pesoObjetivoKg),
+        descansoSegundos: asignado.descansoSegundos,
+        indicaciones: asignado.indicaciones,
+        ejercicio: {
+          id: asignado.ejercicio.id,
+          nombre: asignado.ejercicio.nombre,
+          grupoMuscular: asignado.ejercicio.grupoMuscular,
+          imagenUrl: asignado.ejercicio.imagenUrl,
+        },
+      })),
+    })),
+  };
+}
+
+// Todos los ejercicios deben ser generales o del propio entrenador, y no estar archivados
+async function verificarEjerciciosDisponibles(entrenadorId, dias) {
+  const ids = [...new Set(dias.flatMap((dia) => dia.ejercicios.map((e) => e.ejercicioId)))];
+
+  const encontrados = await prisma.ejercicio.findMany({
+    where: { id: { in: ids }, archivado: false, OR: [{ entrenadorId: null }, { entrenadorId }] },
+    select: { id: true },
+  });
+
+  const disponibles = new Set(encontrados.map((e) => e.id));
+  const faltantes = ids.filter((id) => !disponibles.has(id));
+  if (faltantes.length > 0) {
+    throw new ErrorApi(400, `Ejercicios no disponibles: ${faltantes.join(", ")}`);
+  }
+}
+
+// Convierte los días del body en una escritura anidada. El orden sale de la posición en la lista
+function crearDias(dias) {
+  return {
+    create: dias.map((dia, i) => ({
+      nombre: dia.nombre,
+      orden: i + 1,
+      ejercicios: {
+        create: dia.ejercicios.map((ej, j) => ({
+          ejercicioId: ej.ejercicioId,
+          orden: j + 1,
+          series: ej.series,
+          repeticiones: ej.repeticiones,
+          pesoObjetivoKg: ej.pesoObjetivoKg,
+          descansoSegundos: ej.descansoSegundos,
+          indicaciones: ej.indicaciones,
+        })),
+      },
+    })),
+  };
+}
+
+function datosGenerales({ nombre, descripcion, fechaInicio, fechaFin }) {
+  return {
+    nombre,
+    descripcion: descripcion ?? null,
+    fechaInicio: new Date(fechaInicio),
+    fechaFin: fechaFin ? new Date(fechaFin) : null,
+  };
+}
+
+// ─────────────── Entrenador ───────────────
+
+// Asigna una rutina nueva a un cliente vinculado. Regla: un cliente tiene una sola rutina
+// activa; la anterior pasa a "finalizada" y su historial se conserva.
+export async function crearRutina(usuarioId, datos) {
+  const entrenadorId = await obtenerEntrenadorId(usuarioId);
+  await verificarClienteVinculado(entrenadorId, datos.clienteId);
+  await verificarEjerciciosDisponibles(entrenadorId, datos.dias);
+
+  const rutina = await prisma.$transaction(async (tx) => {
+    await tx.rutina.updateMany({
+      where: { clienteId: datos.clienteId, estado: "activa" },
+      data: { estado: "finalizada" },
+    });
+
+    return tx.rutina.create({
+      data: {
+        ...datosGenerales(datos),
+        entrenadorId,
+        clienteId: datos.clienteId,
+        dias: crearDias(datos.dias),
+      },
+      include: incluirDetalle,
+    });
+  });
+
+  return rutinaDetalle(rutina);
+}
+
+export async function listarRutinas(usuarioId, { clienteId } = {}) {
+  const entrenadorId = await obtenerEntrenadorId(usuarioId);
+
+  const rutinas = await prisma.rutina.findMany({
+    where: { entrenadorId, clienteId, estado: { not: "archivada" } },
+    include: { cliente: { include: { usuario: true } } },
+    orderBy: { creadoEn: "desc" },
+  });
+
+  return rutinas.map(rutinaResumen);
+}
+
+async function obtenerRutinaPropia(entrenadorId, id) {
+  const rutina = await prisma.rutina.findFirst({
+    where: { id, entrenadorId, estado: { not: "archivada" } },
+  });
+  if (!rutina) {
+    throw new ErrorApi(404, "Rutina no encontrada");
+  }
+  return rutina;
+}
+
+// Reemplaza los datos y TODOS los días/ejercicios de la rutina.
+// Las sesiones y registros ya guardados no se pierden (sus referencias quedan en null)
+export async function editarRutina(usuarioId, id, datos) {
+  const entrenadorId = await obtenerEntrenadorId(usuarioId);
+  const actual = await obtenerRutinaPropia(entrenadorId, id);
+  await verificarClienteVinculado(entrenadorId, actual.clienteId);
+  await verificarEjerciciosDisponibles(entrenadorId, datos.dias);
+
+  const rutina = await prisma.$transaction(async (tx) => {
+    await tx.rutinaDia.deleteMany({ where: { rutinaId: id } });
+
+    return tx.rutina.update({
+      where: { id },
+      data: { ...datosGenerales(datos), dias: crearDias(datos.dias) },
+      include: incluirDetalle,
+    });
+  });
+
+  return rutinaDetalle(rutina);
+}
+
+// "Eliminar" = archivar: deja de mostrarse, pero el historial de sesiones se conserva
+export async function archivarRutina(usuarioId, id) {
+  const entrenadorId = await obtenerEntrenadorId(usuarioId);
+  await obtenerRutinaPropia(entrenadorId, id);
+
+  await prisma.rutina.update({ where: { id }, data: { estado: "archivada" } });
+}
+
+// ─────────────── Ambos roles ───────────────
+
+// El entrenador ve las rutinas que creó; el cliente, solo las suyas
+export async function obtenerRutina(usuario, id) {
+  const filtro =
+    usuario.rol === "entrenador"
+      ? { entrenadorId: await obtenerEntrenadorId(usuario.id) }
+      : { clienteId: await obtenerClienteId(usuario.id) };
+
+  const rutina = await prisma.rutina.findFirst({
+    where: { id, ...filtro, estado: { not: "archivada" } },
+    include: incluirDetalle,
+  });
+  if (!rutina) {
+    throw new ErrorApi(404, "Rutina no encontrada");
+  }
+  return rutinaDetalle(rutina);
+}
+
+// ─────────────── Cliente ───────────────
+
+// La rutina vigente del cliente, o null si todavía no tiene
+export async function obtenerRutinaActiva(usuarioId) {
+  const clienteId = await obtenerClienteId(usuarioId);
+
+  const rutina = await prisma.rutina.findFirst({
+    where: { clienteId, estado: "activa" },
+    include: incluirDetalle,
+  });
+
+  return rutina ? rutinaDetalle(rutina) : null;
+}
