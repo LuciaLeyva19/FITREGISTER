@@ -81,7 +81,7 @@ La API usa Node.js, Express 5 y Prisma 7 con PostgreSQL. La PWA y la app móvil 
 
 ### Requisitos
 - Node.js 20.19 o superior (probado con Node 24).
-- Una base de datos PostgreSQL. El equipo usa [Neon](https://neon.tech). Pide la cadena de conexión al responsable de la API por un medio privado, o crea tu propia base.
+- La cadena de conexión de la base del equipo (PostgreSQL en Neon). Pídela por privado al responsable de la API; nunca se sube al repositorio.
 
 ### Cómo ejecutar la API
 Todos los comandos se ejecutan desde la carpeta `api/`.
@@ -107,21 +107,21 @@ Llena las variables del `.env`:
 | Variable | Qué poner |
 |---|---|
 | `PORT` | `4000` (el 3000 lo usa la PWA con `npx serve`) |
-| `DATABASE_URL` | Cadena de conexión de PostgreSQL. En Neon, usa la conexión **directa** (sin `-pooler`) y termina en `?sslmode=require` |
+| `DATABASE_URL` | La cadena de conexión que te pasa el responsable de la API |
 | `JWT_SECRET` | Una clave aleatoria. Genérala con `node -p "require('crypto').randomBytes(48).toString('hex')"` |
 | `JWT_EXPIRA` | Duración del token, por ejemplo `8h` |
-| `CORS_ORIGINS` | Orígenes permitidos, separados por comas (ya vienen en la plantilla) |
+| `CORS_ORIGINS` | Orígenes permitidos, separados por comas (ya vienen en la plantilla: PWA, Ionic `8100`, Angular `4200` y Capacitor) |
+| `ZONA_HORARIA` | `America/Hermosillo`. Se usa para saber qué día es "hoy" en las rutinas |
 
 ⚠️ El archivo `.env` nunca se sube a GitHub.
 
-Aplica las migraciones y levanta el servidor:
+Levanta el servidor:
 
 ```bash
-npx prisma migrate deploy
 npm run dev
 ```
 
-`migrate deploy` solo aplica las migraciones que ya existen en el repositorio y nunca borra datos, así que es seguro aunque la base sea compartida. Para **crear** una migración nueva (después de cambiar `prisma/schema.prisma`) se usa `npx prisma migrate dev --name <nombre>`, y luego `npx prisma generate`. Coordínalo con el responsable de la API, porque eso cambia la base de todos.
+La base es compartida, así que **las migraciones solo las maneja el responsable de la API**: no corras `prisma migrate` por tu cuenta. Si necesitas un cambio en las tablas o que se carguen o borren datos, pídeselo a él.
 
 `npm run dev` usa `tsx watch`, que reinicia el servidor cada vez que guardas un archivo. Si cambias el `.env` o el schema, reinícialo a mano.
 
@@ -151,11 +151,12 @@ Todas las rutas empiezan con `/api/v1`. Las rutas protegidas necesitan el encabe
 | `PUT /ejercicios/:id` | Entrenador | Editar un ejercicio propio |
 | `DELETE /ejercicios/:id` | Entrenador | Archivar un ejercicio propio |
 | `GET /rutinas` | Entrenador | Rutinas creadas (filtro opcional `?clienteId=`) |
-| `POST /rutinas` | Entrenador | Asignar una rutina con días y ejercicios a un cliente |
+| `POST /rutinas` | Entrenador | Asignar una rutina semanal (días de lunes a domingo, con sus ejercicios) a un cliente |
 | `GET /rutinas/:id` | Entrenador o cliente | Detalle de una rutina propia |
 | `PUT /rutinas/:id` | Entrenador | Editar una rutina |
 | `DELETE /rutinas/:id` | Entrenador | Archivar una rutina |
-| `GET /rutinas/activa` | Cliente | Su rutina actual con los ejercicios |
+| `GET /rutinas/activa` | Cliente | Su rutina actual con los ejercicios de toda la semana |
+| `GET /rutinas/hoy` | Cliente | Qué le toca hoy: entrenamiento o descanso (otra fecha con `?fecha=AAAA-MM-DD`) |
 
 El detalle de cada endpoint (body, respuestas y ejemplos) está en `/api/v1/docs`.
 
@@ -164,6 +165,7 @@ El detalle de cada endpoint (body, respuestas y ejemplos) está en `/api/v1/docs
 - Errores: `{ mensaje }`. En los errores de validación (400) también se incluye `errores: [{ campo, mensaje }]`.
 - Códigos: 400 datos inválidos, 401 sin token o credenciales incorrectas, 403 sin permiso o límite del plan, 404 no encontrado, 409 duplicado, 500 error interno.
 - El plan gratuito permite hasta 5 clientes vinculados y 10 ejercicios personalizados.
+- Rutinas semanales: cada día lleva `diaSemana` (`lunes` … `domingo`) y se repite cada semana entre `fechaInicio` y `fechaFin`. Los días que no aparecen son de descanso. Al pasar la `fechaFin`, la rutina queda `finalizada`.
 ## Aplicación móvil
 **Estado: pendiente de implementación.**
 Se desarrollará con Ionic, Angular y Capacitor para Android.
