@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DIAS_SEMANA } from "./fechas.js";
 
 // Mensajes de Zod en español (tipos incorrectos, campos faltantes, etc.)
 z.config(z.locales.es());
@@ -110,12 +111,14 @@ const ejercicioDeRutina = z.object({
   indicaciones: z.string().trim().max(500).optional(),
 });
 
+const diaSemana = z.enum(DIAS_SEMANA, {
+  error: `diaSemana debe ser uno de: ${DIAS_SEMANA.join(", ")}`,
+});
+
 const diaDeRutina = z.object({
-  nombre: z
-    .string({ error: "El nombre del día es obligatorio" })
-    .trim()
-    .min(1, "El nombre del día es obligatorio")
-    .max(100),
+  diaSemana,
+  // Opcional; si no se manda se usa el nombre del día ("Lunes")
+  nombre: z.string().trim().min(1, "El nombre del día no puede ir vacío").max(100).optional(),
   ejercicios: z
     .array(ejercicioDeRutina, { error: "ejercicios debe ser una lista" })
     .min(1, "Cada día necesita al menos un ejercicio")
@@ -134,7 +137,11 @@ const camposRutina = z.object({
   dias: z
     .array(diaDeRutina, { error: "dias debe ser una lista" })
     .min(1, "La rutina necesita al menos un día")
-    .max(7, "Máximo 7 días"),
+    .max(7, "Máximo 7 días")
+    .refine(
+      (dias) => new Set(dias.map((d) => d.diaSemana)).size === dias.length,
+      "Cada día de la semana solo puede aparecer una vez"
+    ),
 });
 
 const fechasEnOrden = [
@@ -152,3 +159,6 @@ export const editarRutinaSchema = camposRutina.refine(...fechasEnOrden);
 export const filtroRutinasSchema = z.object({
   clienteId: z.coerce.number().int().positive("clienteId debe ser mayor que 0").optional(),
 });
+
+// GET /rutinas/hoy?fecha=AAAA-MM-DD (opcional: para ver otro día; por defecto, hoy)
+export const consultaDiaSchema = z.object({ fecha: fecha.optional() });

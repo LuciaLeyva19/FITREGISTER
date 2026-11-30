@@ -5,6 +5,7 @@ import {
   archivarRutina,
   obtenerRutina,
   obtenerRutinaActiva,
+  obtenerRutinaDelDia,
 } from "../services/rutinas.service.js";
 
 export async function crear(req, res) {
@@ -35,4 +36,9 @@ export async function archivar(req, res) {
 export async function activa(req, res) {
   const rutina = await obtenerRutinaActiva(req.usuario.id);
   res.json({ rutina });
+}
+
+export async function delDia(req, res) {
+  const resultado = await obtenerRutinaDelDia(req.usuario.id, req.consulta.fecha);
+  res.json(resultado);
 }

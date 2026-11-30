@@ -2,6 +2,14 @@ import { prisma } from "../utils/prisma.js";
 import { ErrorApi } from "../utils/ErrorApi.js";
 import { obtenerEntrenadorId, obtenerClienteId } from "./perfiles.service.js";
 import { verificarClienteVinculado } from "./clientes.service.js";
+import {
+  aTexto,
+  diaDeLaSemana,
+  hoy,
+  nombreDia,
+  numeroDia,
+  semanaDeRutina,
+} from "../utils/fechas.js";
 
 // Qué se trae de la base para mostrar una rutina completa, en orden
 const incluirDetalle = {
@@ -14,17 +22,16 @@ const incluirDetalle = {
   },
 };
 
-// Prisma regresa los Decimal como objeto y las fechas @db.Date con hora; aquí se limpian
+// Prisma regresa los Decimal como objeto; aquí se convierten a número
 const aNumero = (valor) => (valor == null ? null : Number(valor));
-const aFecha = (valor) => (valor ? valor.toISOString().slice(0, 10) : null);
 
 function rutinaResumen(rutina) {
   return {
     id: rutina.id,
     nombre: rutina.nombre,
     descripcion: rutina.descripcion,
-    fechaInicio: aFecha(rutina.fechaInicio),
-    fechaFin: aFecha(rutina.fechaFin),
+    fechaInicio: aTexto(rutina.fechaInicio),
+    fechaFin: aTexto(rutina.fechaFin),
     estado: rutina.estado,
     cliente: {
       id: rutina.cliente.id,
@@ -34,30 +41,41 @@ function rutinaResumen(rutina) {
   };
 }
 
-function rutinaDetalle(rutina) {
+function diaDetalle(dia) {
   return {
-    ...rutinaResumen(rutina),
-    dias: rutina.dias.map((dia) => ({
-      id: dia.id,
-      nombre: dia.nombre,
-      orden: dia.orden,
-      ejercicios: dia.ejercicios.map((asignado) => ({
-        id: asignado.id,
-        orden: asignado.orden,
-        series: asignado.series,
-        repeticiones: asignado.repeticiones,
-        pesoObjetivoKg: aNumero(asignado.pesoObjetivoKg),
-        descansoSegundos: asignado.descansoSegundos,
-        indicaciones: asignado.indicaciones,
-        ejercicio: {
-          id: asignado.ejercicio.id,
-          nombre: asignado.ejercicio.nombre,
-          grupoMuscular: asignado.ejercicio.grupoMuscular,
-          imagenUrl: asignado.ejercicio.imagenUrl,
-        },
-      })),
+    id: dia.id,
+    diaSemana: dia.diaSemana,
+    nombre: dia.nombre,
+    orden: dia.orden,
+    ejercicios: dia.ejercicios.map((asignado) => ({
+      id: asignado.id,
+      orden: asignado.orden,
+      series: asignado.series,
+      repeticiones: asignado.repeticiones,
+      pesoObjetivoKg: aNumero(asignado.pesoObjetivoKg),
+      descansoSegundos: asignado.descansoSegundos,
+      indicaciones: asignado.indicaciones,
+      ejercicio: {
+        id: asignado.ejercicio.id,
+        nombre: asignado.ejercicio.nombre,
+        grupoMuscular: asignado.ejercicio.grupoMuscular,
+        imagenUrl: asignado.ejercicio.imagenUrl,
+      },
     })),
   };
+}
+
+function rutinaDetalle(rutina) {
+  return { ...rutinaResumen(rutina), dias: rutina.dias.map(diaDetalle) };
+}
+
+// Una rutina activa cuya fechaFin ya pasó se marca como "finalizada" la siguiente vez que
+// alguien la consulta (igual que el plan Pro vencido). Así no hace falta un proceso programado.
+async function finalizarVencidas(filtro) {
+  await prisma.rutina.updateMany({
+    where: { ...filtro, estado: "activa", fechaFin: { lt: new Date(`${hoy()}T00:00:00Z`) } },
+    data: { estado: "finalizada" },
+  });
 }
 
 // Todos los ejercicios deben ser generales o del propio entrenador, y no estar archivados
@@ -76,12 +94,14 @@ async function verificarEjerciciosDisponibles(entrenadorId, dias) {
   }
 }
 
-// Convierte los días del body en una escritura anidada. El orden sale de la posición en la lista
+// Convierte los días del body en una escritura anidada. Los días se ordenan de lunes a domingo
+// (sin importar cómo vengan); los ejercicios, en el orden de la lista.
 function crearDias(dias) {
   return {
-    create: dias.map((dia, i) => ({
-      nombre: dia.nombre,
-      orden: i + 1,
+    create: dias.map((dia) => ({
+      diaSemana: dia.diaSemana,
+      nombre: dia.nombre ?? nombreDia(dia.diaSemana),
+      orden: numeroDia(dia.diaSemana),
       ejercicios: {
         create: dia.ejercicios.map((ej, j) => ({
           ejercicioId: ej.ejercicioId,
@@ -98,6 +118,9 @@ function crearDias(dias) {
 }
 
 function datosGenerales({ nombre, descripcion, fechaInicio, fechaFin }) {
+  if (fechaFin && fechaFin < hoy()) {
+    throw new ErrorApi(400, "La fecha de fin ya pasó");
+  }
   return {
     nombre,
     descripcion: descripcion ?? null,
@@ -137,6 +160,7 @@ export async function crearRutina(usuarioId, datos) {
 
 export async function listarRutinas(usuarioId, { clienteId } = {}) {
   const entrenadorId = await obtenerEntrenadorId(usuarioId);
+  await finalizarVencidas({ entrenadorId });
 
   const rutinas = await prisma.rutina.findMany({
     where: { entrenadorId, clienteId, estado: { not: "archivada" } },
@@ -207,14 +231,47 @@ export async function obtenerRutina(usuario, id) {
 
 // ─────────────── Cliente ───────────────
 
-// La rutina vigente del cliente, o null si todavía no tiene
-export async function obtenerRutinaActiva(usuarioId) {
-  const clienteId = await obtenerClienteId(usuarioId);
-
-  const rutina = await prisma.rutina.findFirst({
+async function buscarRutinaActiva(clienteId) {
+  await finalizarVencidas({ clienteId });
+  return prisma.rutina.findFirst({
     where: { clienteId, estado: "activa" },
     include: incluirDetalle,
   });
+}
 
+// La rutina vigente del cliente (toda la semana), o null si no tiene o ya terminó
+export async function obtenerRutinaActiva(usuarioId) {
+  const clienteId = await obtenerClienteId(usuarioId);
+  const rutina = await buscarRutinaActiva(clienteId);
   return rutina ? rutinaDetalle(rutina) : null;
+}
+
+// Qué le toca entrenar al cliente en una fecha (por defecto, hoy).
+// Los días de la rutina se repiten cada semana entre fechaInicio y fechaFin.
+//   estado: "entrenamiento" | "descanso" | "sin_rutina" | "antes_de_inicio" | "despues_de_fin"
+export async function obtenerRutinaDelDia(usuarioId, fecha = hoy()) {
+  const clienteId = await obtenerClienteId(usuarioId);
+  const rutina = await buscarRutinaActiva(clienteId);
+  const diaSemana = diaDeLaSemana(fecha);
+  const respuesta = { fecha, diaSemana, estado: "sin_rutina", semana: null, rutina: null, dia: null };
+
+  if (!rutina) {
+    return respuesta;
+  }
+
+  respuesta.rutina = rutinaResumen(rutina);
+  if (fecha < aTexto(rutina.fechaInicio)) {
+    return { ...respuesta, estado: "antes_de_inicio" };
+  }
+  if (rutina.fechaFin && fecha > aTexto(rutina.fechaFin)) {
+    return { ...respuesta, estado: "despues_de_fin" };
+  }
+
+  const dia = rutina.dias.find((d) => d.diaSemana === diaSemana);
+  return {
+    ...respuesta,
+    estado: dia ? "entrenamiento" : "descanso",
+    semana: semanaDeRutina(rutina.fechaInicio, fecha),
+    dia: dia ? diaDetalle(dia) : null,
+  };
 }

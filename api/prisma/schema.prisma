@@ -31,6 +31,18 @@ enum EstadoRutina {
   @@map("estado_rutina")
 }
 
+enum DiaSemana {
+  lunes
+  martes
+  miercoles
+  jueves
+  viernes
+  sabado
+  domingo
+
+  @@map("dia_semana")
+}
+
 enum EstadoSesion {
   pendiente
   completada
@@ -212,17 +224,20 @@ model Rutina {
   @@map("rutinas")
 }
 
+// Cada día de la rutina cae en un día de la semana y se repite cada semana
+// entre fechaInicio y fechaFin. Los días que no aparecen son de descanso.
 model RutinaDia {
-  id       Int    @id @default(autoincrement())
-  rutinaId Int    @map("rutina_id")
-  nombre   String @db.VarChar(100)
-  orden    Int
+  id        Int       @id @default(autoincrement())
+  rutinaId  Int       @map("rutina_id")
+  diaSemana DiaSemana @map("dia_semana")
+  nombre    String    @db.VarChar(100)
+  orden     Int // 1 = lunes ... 7 = domingo
 
   rutina     Rutina            @relation(fields: [rutinaId], references: [id], onDelete: Cascade)
   ejercicios RutinaEjercicio[]
   sesiones   Sesion[]
 
-  @@index([rutinaId])
+  @@unique([rutinaId, diaSemana])
   @@map("rutina_dias")
 }
 
@@ -264,15 +279,16 @@ model PlantillaRutina {
 }
 
 model PlantillaDia {
-  id          Int    @id @default(autoincrement())
-  plantillaId Int    @map("plantilla_id")
-  nombre      String @db.VarChar(100)
-  orden       Int
+  id          Int       @id @default(autoincrement())
+  plantillaId Int       @map("plantilla_id")
+  diaSemana   DiaSemana @map("dia_semana")
+  nombre      String    @db.VarChar(100)
+  orden       Int // 1 = lunes ... 7 = domingo
 
   plantilla  PlantillaRutina      @relation(fields: [plantillaId], references: [id], onDelete: Cascade)
   ejercicios PlantillaEjercicio[]
 
-  @@index([plantillaId])
+  @@unique([plantillaId, diaSemana])
   @@map("plantilla_dias")
 }
 

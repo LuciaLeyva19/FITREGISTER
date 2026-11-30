@@ -114,6 +114,8 @@ const camposEjercicio = {
   imagenUrl: { type: "string", format: "uri" },
 };
 
+const diasSemana = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
+
 const ejercicioDeRutinaEntrada = {
   type: "object",
   required: ["ejercicioId", "series", "repeticiones"],
@@ -131,17 +133,25 @@ const camposRutinaEntrada = {
   nombre: { type: "string", minLength: 2, maxLength: 100 },
   descripcion: { type: "string", maxLength: 1000 },
   fechaInicio: { type: "string", format: "date", example: "2026-12-01" },
-  fechaFin: { type: "string", format: "date", description: "Opcional; no puede ser antes del inicio" },
+  fechaFin: {
+    type: "string",
+    format: "date",
+    description: "Opcional (sin fecha = sin fin). No puede ser antes del inicio ni una fecha que ya pasó",
+  },
   dias: {
     type: "array",
     minItems: 1,
     maxItems: 7,
-    description: "El orden de la lista define el orden de los días y de sus ejercicios",
+    description:
+      "Días de la semana que se entrena; se repiten cada semana entre `fechaInicio` y `fechaFin`. " +
+      "Los días que no aparecen son de descanso. Cada día va una sola vez y se guardan de lunes a domingo; " +
+      "los ejercicios se guardan en el orden de la lista.",
     items: {
       type: "object",
-      required: ["nombre", "ejercicios"],
+      required: ["diaSemana", "ejercicios"],
       properties: {
-        nombre: { type: "string", example: "Día 1 - Pierna" },
+        diaSemana: { type: "string", enum: diasSemana },
+        nombre: { type: "string", maxLength: 100, description: "Opcional; por defecto, el nombre del día", example: "Pierna" },
         ejercicios: { type: "array", minItems: 1, maxItems: 30, items: ejercicioDeRutinaEntrada },
       },
     },
@@ -150,15 +160,21 @@ const camposRutinaEntrada = {
 
 const ejemploDias = [
   {
-    nombre: "Día 1 - Pierna",
+    diaSemana: "lunes",
+    nombre: "Pierna",
     ejercicios: [
       { ejercicioId: 7, series: 4, repeticiones: 10, pesoObjetivoKg: 60, descansoSegundos: 90 },
       { ejercicioId: 8, series: 3, repeticiones: 12 },
     ],
   },
   {
-    nombre: "Día 2 - Pecho",
+    diaSemana: "miercoles",
+    nombre: "Pecho",
     ejercicios: [{ ejercicioId: 9, series: 4, repeticiones: 8, indicaciones: "Codos a 45°" }],
+  },
+  {
+    diaSemana: "viernes",
+    ejercicios: [{ ejercicioId: 7, series: 5, repeticiones: 5, pesoObjetivoKg: 70 }],
   },
 ];
 
@@ -182,50 +198,66 @@ const rutinaResumen = {
   },
 };
 
-const rutinaDetalle = {
-  allOf: [
-    ref("RutinaResumen"),
-    {
-      type: "object",
-      properties: {
-        dias: {
-          type: "array",
-          items: {
+const rutinaDia = {
+  type: "object",
+  properties: {
+    id: { type: "integer" },
+    diaSemana: { type: "string", enum: diasSemana },
+    nombre: { type: "string", example: "Pierna" },
+    orden: { type: "integer", description: "1 = lunes ... 7 = domingo" },
+    ejercicios: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "integer" },
+          orden: { type: "integer" },
+          series: { type: "integer" },
+          repeticiones: { type: "integer" },
+          pesoObjetivoKg: { type: ["number", "null"] },
+          descansoSegundos: { type: ["integer", "null"] },
+          indicaciones: { type: ["string", "null"] },
+          ejercicio: {
             type: "object",
             properties: {
               id: { type: "integer" },
               nombre: { type: "string" },
-              orden: { type: "integer" },
-              ejercicios: {
-                type: "array",
-                items: {
-                  type: "object",
-                  properties: {
-                    id: { type: "integer" },
-                    orden: { type: "integer" },
-                    series: { type: "integer" },
-                    repeticiones: { type: "integer" },
-                    pesoObjetivoKg: { type: ["number", "null"] },
-                    descansoSegundos: { type: ["integer", "null"] },
-                    indicaciones: { type: ["string", "null"] },
-                    ejercicio: {
-                      type: "object",
-                      properties: {
-                        id: { type: "integer" },
-                        nombre: { type: "string" },
-                        grupoMuscular: { type: "string" },
-                        imagenUrl: { type: ["string", "null"] },
-                      },
-                    },
-                  },
-                },
-              },
+              grupoMuscular: { type: "string" },
+              imagenUrl: { type: ["string", "null"] },
             },
           },
         },
       },
     },
+  },
+};
+
+const rutinaDetalle = {
+  allOf: [
+    ref("RutinaResumen"),
+    {
+      type: "object",
+      properties: { dias: { type: "array", items: ref("RutinaDia") } },
+    },
   ],
+};
+
+const rutinaDelDia = {
+  type: "object",
+  properties: {
+    fecha: { type: "string", format: "date", example: "2026-12-07" },
+    diaSemana: { type: "string", enum: diasSemana, example: "lunes" },
+    estado: {
+      type: "string",
+      enum: ["entrenamiento", "descanso", "sin_rutina", "antes_de_inicio", "despues_de_fin"],
+      description:
+        "`entrenamiento`: ese día toca entrenar (ver `dia`). `descanso`: la rutina no tiene ese día. " +
+        "`sin_rutina`: no hay rutina activa. `antes_de_inicio` / `despues_de_fin`: la fecha está fuera de las fechas de la rutina.",
+    },
+    semana: { type: ["integer", "null"], description: "Semana de la rutina (1 = la primera; las semanas van de lunes a domingo)", example: 2 },
+    rutina: { oneOf: [ref("RutinaResumen"), { type: "null" }] },
+    dia: { oneOf: [ref("RutinaDia"), { type: "null" }] },
+  },
 };
 
 export const especificacion = {
@@ -260,8 +292,10 @@ export const especificacion = {
     {
       name: "Rutinas",
       description:
-        "Así el entrenador asigna ejercicios a un cliente: una rutina con días, y en cada día " +
-        "ejercicios con series, repeticiones y peso objetivo. Un cliente tiene una sola rutina activa.",
+        "Así el entrenador asigna ejercicios a un cliente: una rutina semanal con días (lunes a domingo), " +
+        "y en cada día ejercicios con series, repeticiones y peso objetivo. Los días se repiten cada semana " +
+        "entre `fechaInicio` y `fechaFin`; al pasar la `fechaFin` la rutina queda `finalizada`. " +
+        "Un cliente tiene una sola rutina activa.",
     },
   ],
   components: {
@@ -276,6 +310,8 @@ export const especificacion = {
       Ejercicio: ejercicio,
       RutinaResumen: rutinaResumen,
       RutinaDetalle: rutinaDetalle,
+      RutinaDia: rutinaDia,
+      RutinaDelDia: rutinaDelDia,
       RespuestaAuth: {
         type: "object",
         properties: {
@@ -724,6 +760,54 @@ export const especificacion = {
             "Rutina vigente, o null si todavía no tiene",
             { type: "object", properties: { rutina: { oneOf: [ref("RutinaDetalle"), { type: "null" }] } } }
           ),
+          401: error401,
+          403: error403Rol,
+        },
+      },
+    },
+
+    "/rutinas/hoy": {
+      get: {
+        tags: ["Rutinas"],
+        summary: "Qué me toca entrenar hoy (cliente)",
+        description:
+          "Busca el día de la semana de la fecha en la rutina activa. Sin `fecha` usa el día de hoy " +
+          "(zona horaria de Sonora). Con `fecha` se puede ver otro día, por ejemplo para armar la vista de la semana.",
+        security: conToken,
+        parameters: [
+          { name: "fecha", in: "query", required: false, description: "AAAA-MM-DD", schema: { type: "string", format: "date" } },
+        ],
+        responses: {
+          200: {
+            description: "Lo que toca ese día",
+            content: {
+              "application/json": {
+                schema: ref("RutinaDelDia"),
+                examples: {
+                  entrenamiento: {
+                    summary: "Toca entrenar",
+                    value: {
+                      fecha: "2026-12-07",
+                      diaSemana: "lunes",
+                      estado: "entrenamiento",
+                      semana: 2,
+                      rutina: { id: 12, nombre: "Fuerza - Diciembre", descripcion: null, fechaInicio: "2026-12-01", fechaFin: "2026-12-31", estado: "activa", cliente: { id: 3, nombre: "Luis", apellidos: "Pérez" } },
+                      dia: { id: 40, diaSemana: "lunes", nombre: "Pierna", orden: 1, ejercicios: [] },
+                    },
+                  },
+                  descanso: {
+                    summary: "Día de descanso",
+                    value: { fecha: "2026-12-08", diaSemana: "martes", estado: "descanso", semana: 2, rutina: { id: 12, nombre: "Fuerza - Diciembre" }, dia: null },
+                  },
+                  sinRutina: {
+                    summary: "Sin rutina activa",
+                    value: { fecha: "2026-12-08", diaSemana: "martes", estado: "sin_rutina", semana: null, rutina: null, dia: null },
+                  },
+                },
+              },
+            },
+          },
+          400: error400,
           401: error401,
           403: error403Rol,
         },
