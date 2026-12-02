@@ -1,4 +1,5 @@
 import { ErrorApi } from "../utils/ErrorApi.js";
+import { TAMANO_MAXIMO_MB } from "./subirImagen.js";
 
 export function rutaNoEncontrada(req, res) {
   res.status(404).json({ mensaje: "Ruta no encontrada" });
@@ -15,6 +16,17 @@ export function manejarErrores(err, req, res, next) {
   // Body con JSON mal escrito
   if (err.type === "entity.parse.failed") {
     return res.status(400).json({ mensaje: "JSON inválido" });
+  }
+
+  // Errores de multer al subir archivos
+  if (err.name === "MulterError") {
+    if (err.code === "LIMIT_FILE_SIZE") {
+      return res.status(413).json({ mensaje: `La imagen no debe pasar de ${TAMANO_MAXIMO_MB} MB` });
+    }
+    if (err.code === "LIMIT_UNEXPECTED_FILE") {
+      return res.status(400).json({ mensaje: "Envía la imagen en el campo 'imagen'" });
+    }
+    return res.status(400).json({ mensaje: "Archivo inválido" });
   }
 
   // Prisma: se violó una restricción @unique (p. ej. dos registros simultáneos con el mismo correo)

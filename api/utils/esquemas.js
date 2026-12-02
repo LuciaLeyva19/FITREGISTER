@@ -86,16 +86,38 @@ const camposEjercicio = {
     .trim()
     .max(2000, "Las instrucciones deben tener máximo 2000 caracteres")
     .optional(),
-  imagenUrl: z.url("La imagen debe ser una URL válida").optional(),
+    // Solo se aceptan URLs de NUESTRO Cloudinary (las que regresa POST /imagenes/ejercicios).
+  // null = quitar la foto. Se lee process.env dentro de la función para no depender del orden de imports.
+  imagenUrl: z
+    .url("La imagen debe ser una URL válida")
+    .refine(
+      (url) => url.startsWith(`https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/`),
+      "La imagen debe subirse primero con POST /imagenes/ejercicios"
+    )
+    .nullable()
+    .optional(),
+  imagenPublicId: z.string().trim().min(1).max(255).nullable().optional(),
 };
 
-export const crearEjercicioSchema = z.object(camposEjercicio);
+// imagenUrl e imagenPublicId siempre van juntos: los dos con valor, los dos null (quitar foto) o ninguno
+const imagenCompleta = [
+  (datos) =>
+    (datos.imagenUrl === undefined) === (datos.imagenPublicId === undefined) &&
+    (datos.imagenUrl === null) === (datos.imagenPublicId === null),
+  {
+    message: "imagenUrl e imagenPublicId se mandan juntos (o los dos en null para quitar la foto)",
+    path: ["imagenUrl"],
+  },
+];
+
+export const crearEjercicioSchema = z.object(camposEjercicio).refine(...imagenCompleta);
 
 export const editarEjercicioSchema = z
   .object(camposEjercicio)
   .partial()
+  .refine(...imagenCompleta)
   .refine((datos) => Object.keys(datos).length > 0, "Envía al menos un campo para editar");
-
+  
 // ─────────────── Rutinas ───────────────
 
 const ejercicioDeRutina = z.object({

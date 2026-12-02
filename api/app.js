@@ -10,6 +10,7 @@ import ejerciciosRoutes from "./routes/ejercicios.routes.js";
 import rutinasRoutes from "./routes/rutinas.routes.js";
 import { especificacion } from "./docs/openapi.js";
 import { rutaNoEncontrada, manejarErrores } from "./middlewares/errores.js";
+import imagenesRoutes from "./routes/imagenes.routes.js";
 
 const app = express();
 
@@ -35,6 +36,7 @@ app.use("/api/v1/clientes", clientesRoutes);
 app.use("/api/v1/vinculos", vinculosRoutes);
 app.use("/api/v1/ejercicios", ejerciciosRoutes);
 app.use("/api/v1/rutinas", rutinasRoutes);
+app.use("/api/v1/imagenes", imagenesRoutes);
 
 // Siempre al final
 app.use(rutaNoEncontrada);

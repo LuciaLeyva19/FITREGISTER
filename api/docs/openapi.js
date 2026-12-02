@@ -111,7 +111,17 @@ const camposEjercicio = {
   nombre: { type: "string", minLength: 2, maxLength: 100 },
   grupoMuscular: { type: "string", minLength: 2, maxLength: 50 },
   instrucciones: { type: "string", maxLength: 2000 },
-  imagenUrl: { type: "string", format: "uri" },
+  imagenUrl: {
+    type: "string",
+    format: "uri",
+    nullable: true,
+    description: "URL que regresó POST /imagenes/ejercicios. Va junto con imagenPublicId. null (en los dos) quita la foto.",
+  },
+  imagenPublicId: {
+    type: "string",
+    nullable: true,
+    description: "public_id que regresó POST /imagenes/ejercicios. Al cambiar o quitar la foto, la anterior se borra de Cloudinary.",
+  },
 };
 
 const diasSemana = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
@@ -288,6 +298,12 @@ export const especificacion = {
       name: "Ejercicios",
       description:
         "Catálogo del entrenador: ejercicios generales + personalizados (FREE: máximo 10 activos).",
+    },
+    {
+      name: "Imágenes",
+      description:
+        "Subida de fotos a Cloudinary. Flujo: 1) subir la foto aquí, 2) mandar `imagenUrl` + `imagenPublicId` " +
+        "en POST o PUT /ejercicios. Solo JPG, PNG o WebP, máximo 3 MB.",
     },
     {
       name: "Rutinas",
@@ -692,6 +708,57 @@ export const especificacion = {
           401: error401,
           403: error403Rol,
           404: respuestaError("No existe o no es tuyo", { mensaje: "Ejercicio no encontrado" }),
+        },
+      },
+    },
+
+    // ─────────────── Imágenes ───────────────
+
+    "/imagenes/ejercicios": {
+      post: {
+        tags: ["Imágenes"],
+        summary: "Subir la foto de un ejercicio a Cloudinary (entrenador)",
+        description:
+          "Recibe la imagen como `multipart/form-data` (campo `imagen`), la sube a Cloudinary y regresa su URL pública. " +
+          "No modifica ningún ejercicio: después hay que mandar `imagenUrl` e `imagenPublicId` en POST o PUT /ejercicios. " +
+          "La imagen se reduce a máximo 1000 px. Al cambiar o quitar la foto de un ejercicio, la anterior se borra de Cloudinary.",
+        security: conToken,
+        requestBody: {
+          required: true,
+          content: {
+            "multipart/form-data": {
+              schema: {
+                type: "object",
+                required: ["imagen"],
+                properties: {
+                  imagen: { type: "string", format: "binary", description: "JPG, PNG o WebP, máximo 3 MB" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          201: respuestaOk(
+            "Imagen subida",
+            {
+              type: "object",
+              properties: {
+                imagenUrl: { type: "string", format: "uri" },
+                imagenPublicId: { type: "string" },
+              },
+            },
+            {
+              imagenUrl: "https://res.cloudinary.com/demo/image/upload/v1/fitregister/ejercicios/1/abc123.jpg",
+              imagenPublicId: "fitregister/ejercicios/1/abc123",
+            }
+          ),
+          400: respuestaError("Sin archivo, campo equivocado o formato no permitido", {
+            mensaje: "Solo se permiten imágenes JPG, PNG o WebP",
+          }),
+          401: error401,
+          403: error403Rol,
+          413: respuestaError("La imagen pesa más del límite", { mensaje: "La imagen no debe pasar de 3 MB" }),
+          502: respuestaError("Cloudinary no respondió", { mensaje: "No se pudo subir la imagen, intenta de nuevo" }),
         },
       },
     },

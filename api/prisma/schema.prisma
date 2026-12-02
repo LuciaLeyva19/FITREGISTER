@@ -179,15 +179,16 @@ model Vinculo {
 // ─────────────── Ejercicios ───────────────
 
 model Ejercicio {
-  id            Int      @id @default(autoincrement())
-  entrenadorId  Int?     @map("entrenador_id") // null = ejercicio general
-  nombre        String   @db.VarChar(100)
-  grupoMuscular String   @map("grupo_muscular") @db.VarChar(50)
-  instrucciones String?  @db.Text
-  imagenUrl     String?  @map("imagen_url")
-  archivado     Boolean  @default(false)
-  creadoEn      DateTime @default(now()) @map("creado_en")
-  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+  id             Int      @id @default(autoincrement())
+  entrenadorId   Int?     @map("entrenador_id") // null = ejercicio general
+  nombre         String   @db.VarChar(100)
+  grupoMuscular  String   @map("grupo_muscular") @db.VarChar(50)
+  instrucciones  String?  @db.Text
+  imagenUrl      String?  @map("imagen_url")
+  imagenPublicId String?  @map("imagen_public_id") // id de la imagen en Cloudinary (para poder borrarla)
+  archivado      Boolean  @default(false)
+  creadoEn       DateTime @default(now()) @map("creado_en")
+  actualizadoEn  DateTime @updatedAt @map("actualizado_en")
 
   entrenador          Entrenador?          @relation(fields: [entrenadorId], references: [id])
   rutinaEjercicios    RutinaEjercicio[]
