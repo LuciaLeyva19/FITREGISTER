@@ -184,3 +184,52 @@ export const filtroRutinasSchema = z.object({
 
 // GET /rutinas/hoy?fecha=AAAA-MM-DD (opcional: para ver otro día; por defecto, hoy)
 export const consultaDiaSchema = z.object({ fecha: fecha.optional() });
+
+// ─────────────── Sesiones ───────────────
+
+const registroDeSerie = z.object({
+  // Si la app lo manda, debe ser el ejercicio asignado en la rutina; si no, queda en null
+  rutinaEjercicioId: idPositivo("rutinaEjercicioId").nullable().optional(),
+  ejercicioId: idPositivo("ejercicioId"),
+  numeroSerie: z
+    .number({ error: "numeroSerie debe ser un número" })
+    .int("numeroSerie debe ser un número entero")
+    .min(1, "La serie mínima es 1")
+    .max(20, "Máximo 20 series por ejercicio"),
+  // Opcional (y puede ir null: ejercicios con el peso corporal), pero si viene debe ser un número
+  pesoKg: z
+    .number({ error: "pesoKg debe ser un número" })
+    .min(0, "El peso no puede ser negativo")
+    .max(1000, "Máximo 1000 kg")
+    .nullable()
+    .optional(),
+  repeticiones: z
+    .number({ error: "repeticiones debe ser un número" })
+    .int("repeticiones debe ser un número entero")
+    .min(1, "Mínimo 1 repetición")
+    .max(500, "Máximo 500 repeticiones"),
+});
+
+// Una misma serie no puede venir dos veces (mismo ejercicio asignado y mismo numeroSerie)
+const sinSeriesRepetidas = [
+  ({ registros }) => {
+    const vistas = new Set();
+    for (const r of registros) {
+      const clave = `${r.rutinaEjercicioId ?? `ejercicio-${r.ejercicioId}`}-${r.numeroSerie}`;
+      if (vistas.has(clave)) return false;
+      vistas.add(clave);
+    }
+    return true;
+  },
+  { message: "Hay una serie repetida (mismo ejercicio y mismo numeroSerie)", path: ["registros"] },
+];
+
+export const crearSesionSchema = z
+  .object({
+    rutinaDiaId: idPositivo("rutinaDiaId"),
+    registros: z
+      .array(registroDeSerie, { error: "registros debe ser una lista" })
+      .min(1, "Registra al menos una serie")
+      .max(300, "Máximo 300 series por sesión"),
+  })
+  .refine(...sinSeriesRepetidas);

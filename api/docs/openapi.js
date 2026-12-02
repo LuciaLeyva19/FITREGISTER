@@ -313,6 +313,12 @@ export const especificacion = {
         "entre `fechaInicio` y `fechaFin`; al pasar la `fechaFin` la rutina queda `finalizada`. " +
         "Un cliente tiene una sola rutina activa.",
     },
+    {
+      name: "Sesiones",
+      description:
+        "Registro de lo que el cliente entrenó. Flujo: 1) `GET /rutinas/hoy` para saber qué toca, " +
+        "2) al terminar, `POST /sesiones` con las series que hizo.",
+    },
   ],
   components: {
     securitySchemes: {
@@ -930,6 +936,112 @@ export const especificacion = {
           401: error401,
           403: error403Rol,
           404: respuestaError("No existe o no es tuya", { mensaje: "Rutina no encontrada" }),
+        },
+      },
+    },
+
+        // ─────────────── Sesiones ───────────────
+
+    "/sesiones": {
+      post: {
+        tags: ["Sesiones"],
+        summary: "Registrar una sesión de entrenamiento (cliente)",
+        description:
+          "Guarda la sesión (`completada`, con la fecha de hoy en la zona horaria de Sonora) y todas sus series en una sola " +
+          "transacción. Los ids salen de `GET /rutinas/hoy`: `rutinaDiaId` = `dia.id`, `rutinaEjercicioId` = `dia.ejercicios[].id` " +
+          "y `ejercicioId` = `dia.ejercicios[].ejercicio.id`. Cada serie debe ser de un ejercicio de ese día, y el día de una rutina " +
+          "activa del propio cliente.",
+        security: conToken,
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["rutinaDiaId", "registros"],
+                properties: {
+                  rutinaDiaId: { type: "integer", minimum: 1, example: 4 },
+                  registros: {
+                    type: "array",
+                    minItems: 1,
+                    maxItems: 300,
+                    items: {
+                      type: "object",
+                      required: ["ejercicioId", "numeroSerie", "repeticiones"],
+                      properties: {
+                        rutinaEjercicioId: { type: ["integer", "null"], minimum: 1, example: 25, description: "Opcional; si se manda debe ser del día y corresponder a `ejercicioId`" },
+                        ejercicioId: { type: "integer", minimum: 1, example: 17 },
+                        numeroSerie: { type: "integer", minimum: 1, maximum: 20, example: 1 },
+                        pesoKg: { type: ["number", "null"], minimum: 0, maximum: 1000, example: 50.5, description: "Opcional" },
+                        repeticiones: { type: "integer", minimum: 1, maximum: 500, example: 10 },
+                      },
+                    },
+                  },
+                },
+              },
+              example: {
+                rutinaDiaId: 4,
+                registros: [
+                  { rutinaEjercicioId: 25, ejercicioId: 17, numeroSerie: 1, pesoKg: 50.5, repeticiones: 10 },
+                  { rutinaEjercicioId: 25, ejercicioId: 17, numeroSerie: 2, pesoKg: 55, repeticiones: 8 },
+                ],
+              },
+            },
+          },
+        },
+        responses: {
+          201: respuestaOk(
+            "Sesión guardada",
+            {
+              type: "object",
+              properties: {
+                sesion: {
+                  type: "object",
+                  properties: {
+                    id: { type: "integer" },
+                    rutinaId: { type: "integer" },
+                    rutinaDiaId: { type: "integer" },
+                    fecha: { type: "string", format: "date" },
+                    estado: { type: "string", enum: ["pendiente", "completada", "incompleta"] },
+                    registros: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          id: { type: "integer" },
+                          rutinaEjercicioId: { type: ["integer", "null"] },
+                          ejercicioId: { type: "integer" },
+                          numeroSerie: { type: "integer" },
+                          pesoKg: { type: ["number", "null"] },
+                          repeticiones: { type: "integer" },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            {
+              sesion: {
+                id: 31,
+                rutinaId: 12,
+                rutinaDiaId: 4,
+                fecha: "2026-12-07",
+                estado: "completada",
+                registros: [
+                  { id: 101, rutinaEjercicioId: 25, ejercicioId: 17, numeroSerie: 1, pesoKg: 50.5, repeticiones: 10 },
+                  { id: 102, rutinaEjercicioId: 25, ejercicioId: 17, numeroSerie: 2, pesoKg: 55, repeticiones: 8 },
+                ],
+              },
+            }
+          ),
+          400: respuestaError("Datos inválidos, series que no son de ese día o rutina que ya no está activa", {
+            mensaje: "Datos inválidos",
+            errores: [{ campo: "registros.0.ejercicioId", mensaje: "El ejercicio no está en ese día de la rutina" }],
+          }),
+          401: error401,
+          403: error403Rol,
+          404: respuestaError("El día no existe o no es de una rutina del cliente", { mensaje: "Día de rutina no encontrado" }),
         },
       },
     },
