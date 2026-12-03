@@ -111,7 +111,17 @@ const camposEjercicio = {
   nombre: { type: "string", minLength: 2, maxLength: 100 },
   grupoMuscular: { type: "string", minLength: 2, maxLength: 50 },
   instrucciones: { type: "string", maxLength: 2000 },
-  imagenUrl: { type: "string", format: "uri" },
+  imagenUrl: {
+    type: "string",
+    format: "uri",
+    nullable: true,
+    description: "URL que regresó POST /imagenes/ejercicios. Va junto con imagenPublicId. null (en los dos) quita la foto.",
+  },
+  imagenPublicId: {
+    type: "string",
+    nullable: true,
+    description: "public_id que regresó POST /imagenes/ejercicios. Al cambiar o quitar la foto, la anterior se borra de Cloudinary.",
+  },
 };
 
 const diasSemana = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
@@ -260,6 +270,32 @@ const rutinaDelDia = {
   },
 };
 
+const camposCuestionario = {
+  objetivo: { type: "string", minLength: 2, maxLength: 200, example: "Ganar masa muscular" },
+  experiencia: { type: "string", minLength: 2, maxLength: 50, example: "principiante" },
+  disponibilidad: { type: "string", minLength: 2, maxLength: 200, example: "Lunes, Miércoles y Viernes por la tarde" },
+  equipo: { type: ["string", "null"], maxLength: 200, example: "Mancuernas y banco" },
+  lesiones: { type: ["string", "null"], maxLength: 500, example: "Ninguna" },
+  limitaciones: { type: ["string", "null"], maxLength: 500, example: "Dolor en la rodilla derecha" },
+  observaciones: { type: ["string", "null"], maxLength: 500, example: "Quiero enfocarme en tren superior" },
+};
+
+const cuestionarioSalida = {
+  type: "object",
+  properties: { ...camposCuestionario, actualizadoEn: { type: "string", format: "date-time" } },
+};
+
+const ejemploCuestionario = {
+  objetivo: "Ganar masa muscular",
+  experiencia: "principiante",
+  disponibilidad: "Lunes, Miércoles y Viernes por la tarde",
+  equipo: "Mancuernas y banco",
+  lesiones: "Ninguna",
+  limitaciones: "Dolor en la rodilla derecha",
+  observaciones: "Quiero enfocarme en tren superior",
+  actualizadoEn: "2026-12-07T16:30:00.000Z",
+};
+
 export const especificacion = {
   openapi: "3.1.0",
   info: {
@@ -290,12 +326,28 @@ export const especificacion = {
         "Catálogo del entrenador: ejercicios generales + personalizados (FREE: máximo 10 activos).",
     },
     {
+      name: "Imágenes",
+      description:
+        "Subida de fotos a Cloudinary. Flujo: 1) subir la foto aquí, 2) mandar `imagenUrl` + `imagenPublicId` " +
+        "en POST o PUT /ejercicios. Solo JPG, PNG o WebP, máximo 3 MB.",
+    },
+    {
       name: "Rutinas",
       description:
         "Así el entrenador asigna ejercicios a un cliente: una rutina semanal con días (lunes a domingo), " +
         "y en cada día ejercicios con series, repeticiones y peso objetivo. Los días se repiten cada semana " +
         "entre `fechaInicio` y `fechaFin`; al pasar la `fechaFin` la rutina queda `finalizada`. " +
         "Un cliente tiene una sola rutina activa.",
+    },
+    {
+      name: "Sesiones",
+      description:
+        "Registro de lo que el cliente entrenó. Flujo: 1) `GET /rutinas/hoy` para saber qué toca, " +
+        "2) al terminar, `POST /sesiones` con las series que hizo.",
+    },
+    {
+      name: "Cuestionario",
+      description: "Cuestionario inicial del cliente (objetivo, experiencia, disponibilidad, lesiones...). Lo llena y consulta el cliente; el entrenador lo ve en `GET /clientes/{id}`.",
     },
   ],
   components: {
@@ -696,6 +748,57 @@ export const especificacion = {
       },
     },
 
+    // ─────────────── Imágenes ───────────────
+
+    "/imagenes/ejercicios": {
+      post: {
+        tags: ["Imágenes"],
+        summary: "Subir la foto de un ejercicio a Cloudinary (entrenador)",
+        description:
+          "Recibe la imagen como `multipart/form-data` (campo `imagen`), la sube a Cloudinary y regresa su URL pública. " +
+          "No modifica ningún ejercicio: después hay que mandar `imagenUrl` e `imagenPublicId` en POST o PUT /ejercicios. " +
+          "La imagen se reduce a máximo 1000 px. Al cambiar o quitar la foto de un ejercicio, la anterior se borra de Cloudinary.",
+        security: conToken,
+        requestBody: {
+          required: true,
+          content: {
+            "multipart/form-data": {
+              schema: {
+                type: "object",
+                required: ["imagen"],
+                properties: {
+                  imagen: { type: "string", format: "binary", description: "JPG, PNG o WebP, máximo 3 MB" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          201: respuestaOk(
+            "Imagen subida",
+            {
+              type: "object",
+              properties: {
+                imagenUrl: { type: "string", format: "uri" },
+                imagenPublicId: { type: "string" },
+              },
+            },
+            {
+              imagenUrl: "https://res.cloudinary.com/demo/image/upload/v1/fitregister/ejercicios/1/abc123.jpg",
+              imagenPublicId: "fitregister/ejercicios/1/abc123",
+            }
+          ),
+          400: respuestaError("Sin archivo, campo equivocado o formato no permitido", {
+            mensaje: "Solo se permiten imágenes JPG, PNG o WebP",
+          }),
+          401: error401,
+          403: error403Rol,
+          413: respuestaError("La imagen pesa más del límite", { mensaje: "La imagen no debe pasar de 3 MB" }),
+          502: respuestaError("Cloudinary no respondió", { mensaje: "No se pudo subir la imagen, intenta de nuevo" }),
+        },
+      },
+    },
+
     // ─────────────── Rutinas ───────────────
 
     "/rutinas": {
@@ -863,6 +966,168 @@ export const especificacion = {
           401: error401,
           403: error403Rol,
           404: respuestaError("No existe o no es tuya", { mensaje: "Rutina no encontrada" }),
+        },
+      },
+    },
+
+        // ─────────────── Sesiones ───────────────
+
+    "/sesiones": {
+      post: {
+        tags: ["Sesiones"],
+        summary: "Registrar una sesión de entrenamiento (cliente)",
+        description:
+          "Guarda la sesión (`completada`, con la fecha de hoy en la zona horaria de Sonora) y todas sus series en una sola " +
+          "transacción. Los ids salen de `GET /rutinas/hoy`: `rutinaDiaId` = `dia.id`, `rutinaEjercicioId` = `dia.ejercicios[].id` " +
+          "y `ejercicioId` = `dia.ejercicios[].ejercicio.id`. Cada serie debe ser de un ejercicio de ese día, y el día de una rutina " +
+          "activa del propio cliente.",
+        security: conToken,
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["rutinaDiaId", "registros"],
+                properties: {
+                  rutinaDiaId: { type: "integer", minimum: 1, example: 4 },
+                  registros: {
+                    type: "array",
+                    minItems: 1,
+                    maxItems: 300,
+                    items: {
+                      type: "object",
+                      required: ["ejercicioId", "numeroSerie", "repeticiones"],
+                      properties: {
+                        rutinaEjercicioId: { type: ["integer", "null"], minimum: 1, example: 25, description: "Opcional; si se manda debe ser del día y corresponder a `ejercicioId`" },
+                        ejercicioId: { type: "integer", minimum: 1, example: 17 },
+                        numeroSerie: { type: "integer", minimum: 1, maximum: 20, example: 1 },
+                        pesoKg: { type: ["number", "null"], minimum: 0, maximum: 1000, example: 50.5, description: "Opcional" },
+                        repeticiones: { type: "integer", minimum: 1, maximum: 500, example: 10 },
+                      },
+                    },
+                  },
+                },
+              },
+              example: {
+                rutinaDiaId: 4,
+                registros: [
+                  { rutinaEjercicioId: 25, ejercicioId: 17, numeroSerie: 1, pesoKg: 50.5, repeticiones: 10 },
+                  { rutinaEjercicioId: 25, ejercicioId: 17, numeroSerie: 2, pesoKg: 55, repeticiones: 8 },
+                ],
+              },
+            },
+          },
+        },
+        responses: {
+          201: respuestaOk(
+            "Sesión guardada",
+            {
+              type: "object",
+              properties: {
+                sesion: {
+                  type: "object",
+                  properties: {
+                    id: { type: "integer" },
+                    rutinaId: { type: "integer" },
+                    rutinaDiaId: { type: "integer" },
+                    fecha: { type: "string", format: "date" },
+                    estado: { type: "string", enum: ["pendiente", "completada", "incompleta"] },
+                    registros: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          id: { type: "integer" },
+                          rutinaEjercicioId: { type: ["integer", "null"] },
+                          ejercicioId: { type: "integer" },
+                          numeroSerie: { type: "integer" },
+                          pesoKg: { type: ["number", "null"] },
+                          repeticiones: { type: "integer" },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            {
+              sesion: {
+                id: 31,
+                rutinaId: 12,
+                rutinaDiaId: 4,
+                fecha: "2026-12-07",
+                estado: "completada",
+                registros: [
+                  { id: 101, rutinaEjercicioId: 25, ejercicioId: 17, numeroSerie: 1, pesoKg: 50.5, repeticiones: 10 },
+                  { id: 102, rutinaEjercicioId: 25, ejercicioId: 17, numeroSerie: 2, pesoKg: 55, repeticiones: 8 },
+                ],
+              },
+            }
+          ),
+          400: respuestaError("Datos inválidos, series que no son de ese día o rutina que ya no está activa", {
+            mensaje: "Datos inválidos",
+            errores: [{ campo: "registros.0.ejercicioId", mensaje: "El ejercicio no está en ese día de la rutina" }],
+          }),
+          401: error401,
+          403: error403Rol,
+          404: respuestaError("El día no existe o no es de una rutina del cliente", { mensaje: "Día de rutina no encontrado" }),
+        },
+      },
+    },
+
+    // ─────────────── Cuestionario ───────────────
+
+    "/cuestionarios": {
+      post: {
+        tags: ["Cuestionario"],
+        summary: "Llenar o actualizar mi cuestionario (cliente)",
+        description:
+          "Crea el cuestionario del cliente o, si ya tenía uno, lo actualiza (es uno por cliente). **201** la primera vez, **200** al actualizar. " +
+          "`objetivo`, `experiencia` y `disponibilidad` son obligatorios. Los opcionales que no se manden se conservan; " +
+          "mandar `null` o texto vacío los borra.",
+        security: conToken,
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { type: "object", required: ["objetivo", "experiencia", "disponibilidad"], properties: camposCuestionario },
+              example: {
+                objetivo: "Ganar masa muscular",
+                experiencia: "principiante",
+                disponibilidad: "Lunes, Miércoles y Viernes por la tarde",
+                equipo: "Mancuernas y banco",
+                lesiones: "Ninguna",
+                limitaciones: "Dolor en la rodilla derecha",
+                observaciones: "Quiero enfocarme en tren superior",
+              },
+            },
+          },
+        },
+        responses: {
+          200: respuestaOk("Cuestionario actualizado", { type: "object", properties: { cuestionario: cuestionarioSalida } }, { cuestionario: ejemploCuestionario }),
+          201: respuestaOk("Cuestionario creado", { type: "object", properties: { cuestionario: cuestionarioSalida } }, { cuestionario: ejemploCuestionario }),
+          400: error400,
+          401: error401,
+          403: error403Rol,
+        },
+      },
+    },
+
+    "/cuestionarios/mi-cuestionario": {
+      get: {
+        tags: ["Cuestionario"],
+        summary: "Ver mi cuestionario (cliente)",
+        description: "Regresa `{ cuestionario }`, o `{ cuestionario: null }` si todavía no lo ha llenado (así la app sabe si mostrar el formulario).",
+        security: conToken,
+        responses: {
+          200: respuestaOk(
+            "Mi cuestionario (o null si aún no lo llena)",
+            { type: "object", properties: { cuestionario: { oneOf: [cuestionarioSalida, { type: "null" }] } } },
+            { cuestionario: ejemploCuestionario }
+          ),
+          401: error401,
+          403: error403Rol,
         },
       },
     },
