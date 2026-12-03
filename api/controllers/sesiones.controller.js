@@ -1,6 +1,11 @@
-import { crearSesion } from "../services/sesiones.service.js";
+import { crearSesion, listarSesiones } from "../services/sesiones.service.js";
 
 export async function crear(req, res) {
   const sesion = await crearSesion(req.usuario.id, req.body);
   res.status(201).json({ sesion });
+}
+
+export async function listar(req, res) {
+  const sesiones = await listarSesiones(req.usuario.id, req.consulta);
+  res.json({ sesiones });
 }

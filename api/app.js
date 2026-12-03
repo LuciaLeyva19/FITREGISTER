@@ -13,6 +13,7 @@ import { rutaNoEncontrada, manejarErrores } from "./middlewares/errores.js";
 import imagenesRoutes from "./routes/imagenes.routes.js";
 import sesionesRoutes from "./routes/sesiones.routes.js";
 import cuestionariosRoutes from "./routes/cuestionarios.routes.js";
+import solicitudesRoutes from "./routes/solicitudes.routes.js";
 
 const app = express();
 
@@ -41,6 +42,7 @@ app.use("/api/v1/rutinas", rutinasRoutes);
 app.use("/api/v1/imagenes", imagenesRoutes);
 app.use("/api/v1/sesiones", sesionesRoutes);
 app.use("/api/v1/cuestionarios", cuestionariosRoutes);
+app.use("/api/v1/solicitudes", solicitudesRoutes);
 
 // Siempre al final
 app.use(rutaNoEncontrada);

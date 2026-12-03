@@ -234,7 +234,31 @@ export const crearSesionSchema = z
   })
   .refine(...sinSeriesRepetidas);
 
-  // ─────────────── Cuestionario ───────────────
+// GET /sesiones?desde=&hasta= (historial del cliente; ambas fechas opcionales e inclusivas)
+export const historialSesionesSchema = z
+  .object({ desde: fecha.optional(), hasta: fecha.optional() })
+  .refine((d) => !d.desde || !d.hasta || d.desde <= d.hasta, {
+    message: "desde no puede ser después de hasta",
+    path: ["hasta"],
+  });
+
+// ─────────────── Solicitudes ───────────────
+
+// Los tipos de Notificacion que puede crear un cliente
+export const TIPOS_SOLICITUD = ["solicitud_cambio_ejercicio", "solicitud_nueva_rutina", "consulta"];
+
+export const crearSolicitudSchema = z.object({
+  tipo: z.enum(TIPOS_SOLICITUD, {
+    error: `El tipo debe ser uno de: ${TIPOS_SOLICITUD.join(", ")}`,
+  }),
+  mensaje: z
+    .string({ error: "El mensaje es obligatorio" })
+    .trim()
+    .min(2, "El mensaje debe tener al menos 2 caracteres")
+    .max(1000, "El mensaje debe tener máximo 1000 caracteres"),
+});
+
+// ─────────────── Cuestionario ───────────────
 
 // Texto opcional: se recorta, y un texto vacío o null borra el dato (queda en null)
 const textoOpcional = (max) =>
