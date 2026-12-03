@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonInput, IonSpinner, IonText } from '@ionic/angular';
 
 import { AuthService } from '../../core/services/auth.service';
+import { mensajeDeError } from '../../core/utils/mensaje-error';
 import { FrHeroComponent } from '../../shared/fr-hero';
 
 @Component({
@@ -15,7 +16,7 @@ import { FrHeroComponent } from '../../shared/fr-hero';
     <app-fr-hero titulo="Inicia" acento="sesión" texto="Consulta tu rutina y registra cada entrenamiento."></app-fr-hero>
     <form [formGroup]="form" (ngSubmit)="entrar()">
       <ion-input label="Correo" labelPlacement="floating" fill="outline" type="email" formControlName="correo" autocomplete="email"></ion-input>
-      <ion-input class="ion-margin-top" label="Contraseña" labelPlacement="floating" fill="outline" type="password" formControlName="password"></ion-input>
+      <ion-input class="ion-margin-top" label="Contraseña" labelPlacement="floating" fill="outline" type="contrasena" formControlName="contrasena"></ion-input>
       @if (form.touched && form.invalid) {
         <p><ion-text color="danger"><small>Escribe un correo válido y una contraseña de 8 caracteres o más.</small></ion-text></p>
       }
@@ -37,7 +38,7 @@ export class LoginPage {
 
   form = this.fb.nonNullable.group({
     correo: ['', [Validators.required, Validators.email]],
-    password: ['', [Validators.required, Validators.minLength(8)]],
+    contrasena: ['', [Validators.required, Validators.minLength(8)]],
   });
 
   async entrar(): Promise<void> {
@@ -48,7 +49,7 @@ export class LoginPage {
       await this.auth.login(this.form.getRawValue());
       await this.router.navigateByUrl('/tabs/inicio', { replaceUrl: true });
     } catch (e: any) {
-      this.error.set(e?.error?.mensaje ?? 'No se pudo iniciar sesión. Intenta de nuevo.');
+      this.error.set(mensajeDeError(e)); 
     } finally {
       this.cargando.set(false);
     }

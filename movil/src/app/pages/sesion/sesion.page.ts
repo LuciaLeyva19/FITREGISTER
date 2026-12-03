@@ -1,15 +1,18 @@
-import { Component, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import type { OnInit} from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { IonBackButton, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonHeader, IonInput, IonTitle, IonToolbar, ToastController } from '@ionic/angular';
 
-import { RUTINA_DEMO } from '../../core/data/datos-demo';
-import type { RegistroSerie } from '../../core/models/app.models';
+import { environment } from '../../../environments/environment';
+import type { Rutina, DiaRutina, RegistroSerie } from '../../core/models/app.models';
 import { FrHeroComponent } from '../../shared/fr-hero';
 
 @Component({
   selector: 'app-sesion',
-  imports: [FormsModule, FrHeroComponent, IonBackButton, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonHeader, IonInput, IonTitle, IonToolbar, FrHeroComponent],
+  standalone: true,
+  imports: [FormsModule, FrHeroComponent, IonBackButton, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonHeader, IonInput, IonTitle, IonToolbar],
   template: `
   <ion-header class="ion-no-border">
     <ion-toolbar>
@@ -18,9 +21,10 @@ import { FrHeroComponent } from '../../shared/fr-hero';
     </ion-toolbar>
   </ion-header>
   <ion-content class="ion-padding">
-    @if (dia) {
-      <app-fr-hero [titulo]="dia.nombre + ':'" [acento]="dia.enfoque" texto="Anota el peso y las repeticiones reales de cada serie."></app-fr-hero>
-      @for (e of dia.ejercicios; track e.id) {
+    @if (dia()) {
+      <app-fr-hero [titulo]="dia()!.nombre + ':'" [acento]="dia()!.enfoque" texto="Anota el peso y las repeticiones reales de cada serie."></app-fr-hero>
+      
+      @for (e of dia()!.ejercicios; track e.id) {
         <ion-card>
           <ion-card-header>
             <ion-card-title>{{ e.nombre }}</ion-card-title>
@@ -28,42 +32,83 @@ import { FrHeroComponent } from '../../shared/fr-hero';
           </ion-card-header>
           <ion-card-content>
             @if (e.indicaciones) { <p>{{ e.indicaciones }}</p> }
+            
+            <!-- Inputs para peso y reps -->
             @for (s of registros[e.id]; track $index) {
               <div class="fr-serie">
                 <span>Serie {{ $index + 1 }}</span>
-                <ion-input type="number" inputmode="decimal" fill="outline" placeholder="Peso (kg)" aria-label="Peso usado en kilogramos" [(ngModel)]="s.peso"></ion-input>
-                <ion-input type="number" inputmode="numeric" fill="outline" [placeholder]="'Reps (meta ' + e.repsObjetivo + ')'" aria-label="Repeticiones realizadas" [(ngModel)]="s.reps"></ion-input>
+                <ion-input type="number" inputmode="decimal" fill="outline" placeholder="Peso (kg)" [(ngModel)]="s.peso"></ion-input>
+                <ion-input type="number" inputmode="numeric" fill="outline" [placeholder]="'Reps (meta ' + e.repsObjetivo + ')'" [(ngModel)]="s.reps"></ion-input>
               </div>
             }
           </ion-card-content>
         </ion-card>
       }
+      
       <ion-button expand="block" [disabled]="completada" (click)="completar()">
         {{ completada ? 'Sesión completada' : 'Marcar sesión completada' }}
       </ion-button>
     } @else {
-      <app-fr-hero titulo="Sesión no" acento="encontrada" texto="Vuelve a Mi rutina y elige otra sesión."></app-fr-hero>
+      <app-fr-hero titulo="Cargando" acento="sesión" texto="Espera un momento..."></app-fr-hero>
     }
   </ion-content>`,
 })
-export class SesionPage {
+export class SesionPage implements OnInit {
+  private http = inject(HttpClient);
+  private route = inject(ActivatedRoute);
   private toast = inject(ToastController);
+  private baseUrl = environment.apiUrl;
 
-  dia = RUTINA_DEMO?.dias.find(d => d.id === Number(inject(ActivatedRoute).snapshot.paramMap.get('id')));
+  dia = signal<DiaRutina | null>(null);
   registros: Record<number, RegistroSerie[]> = {};
   completada = false;
 
-  constructor() {
-    this.dia?.ejercicios.forEach(e => {
-      this.registros[e.id] = Array.from({ length: e.series }, () => ({ peso: null, reps: null }));
+  ngOnInit() : void {
+    this.cargarDia();
+  }
+
+  cargarDia() : void {
+    const diaId = Number(this.route.snapshot.paramMap.get('id'));
+
+    // Cargamos la rutina activa para buscar el día
+    this.http.get<{ rutina: Rutina }>(`${this.baseUrl}/rutinas/activa`).subscribe({
+      next: (data) => {
+        if (data.rutina && data.rutina.dias) {
+          const diaEncontrado = data.rutina.dias.find(d => d.id === diaId);
+          this.dia.set(diaEncontrado || null);
+          
+          // Inicializamos los registros vacíos
+          if (diaEncontrado) {
+            diaEncontrado.ejercicios.forEach(e => {
+              this.registros[e.id] = Array.from({ length: e.series }, () => ({ peso: null, reps: null }));
+            });
+          }
+        }
+      },
+      error: (err) => console.error('Error al cargar la sesión:', err)
     });
   }
 
-  async completar(): Promise<void> {
-    // TODO incremento 3: POST /sesiones/:id/series y PUT /sesiones/:id/completar.
-    // Confirmar como completada solo si el servidor responde bien.
+  async completar() : Promise<void> {
+    if (!this.dia()) return;
+
+    // Aquí está la data que deberías enviar a tu API cuando crees el endpoint
+    const payload = {
+      rutinaDiaId: this.dia()!.id,
+      registros: Object.entries(this.registros).map(([ejercicioId, series]) => ({
+        ejercicioId: Number(ejercicioId),
+        series: series
+      }))
+    };
+
+    // Por ahora solo lo mostramos en consola
+    console.log('DATOS LISTOS PARA GUARDAR:', JSON.stringify(payload, null, 2));
+
     this.completada = true;
-    const t = await this.toast.create({ message: 'Sesión marcada (simulado: todavía no se guarda en el servidor).', duration: 2500 });
+    const t = await this.toast.create({ 
+      message: 'Sesión completada. (Revisa la consola: el backend aún no guarda)', 
+      duration: 3000 
+    });
     await t.present();
   }
 }

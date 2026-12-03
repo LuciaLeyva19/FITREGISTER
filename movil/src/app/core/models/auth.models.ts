@@ -9,13 +9,14 @@ export interface Usuario {
 
 export interface LoginRequest {
   correo: string;
-  password: string;
+  contrasena: string;
 }
 
 export interface RegistroRequest {
   nombre: string;
+  apellidos: string;
   correo: string;
-  password: string;
+  contrasena: string;
   rol: Rol;
 }
 
