@@ -233,3 +233,37 @@ export const crearSesionSchema = z
       .max(300, "Máximo 300 series por sesión"),
   })
   .refine(...sinSeriesRepetidas);
+
+  // ─────────────── Cuestionario ───────────────
+
+// Texto opcional: se recorta, y un texto vacío o null borra el dato (queda en null)
+const textoOpcional = (max) =>
+  z
+    .string({ error: "Debe ser texto" })
+    .trim()
+    .max(max, `Máximo ${max} caracteres`)
+    .transform((valor) => valor || null)
+    .nullable()
+    .optional();
+
+export const cuestionarioSchema = z.object({
+  objetivo: z
+    .string({ error: "El objetivo es obligatorio" })
+    .trim()
+    .min(2, "El objetivo es obligatorio")
+    .max(200, "Máximo 200 caracteres"),
+  experiencia: z
+    .string({ error: "La experiencia es obligatoria" })
+    .trim()
+    .min(2, "La experiencia es obligatoria")
+    .max(50, "Máximo 50 caracteres"),
+  disponibilidad: z
+    .string({ error: "La disponibilidad es obligatoria" })
+    .trim()
+    .min(2, "La disponibilidad es obligatoria")
+    .max(200, "Máximo 200 caracteres"),
+  equipo: textoOpcional(200),
+  lesiones: textoOpcional(500),
+  limitaciones: textoOpcional(500),
+  observaciones: textoOpcional(500),
+});

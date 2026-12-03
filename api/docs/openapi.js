@@ -270,6 +270,32 @@ const rutinaDelDia = {
   },
 };
 
+const camposCuestionario = {
+  objetivo: { type: "string", minLength: 2, maxLength: 200, example: "Ganar masa muscular" },
+  experiencia: { type: "string", minLength: 2, maxLength: 50, example: "principiante" },
+  disponibilidad: { type: "string", minLength: 2, maxLength: 200, example: "Lunes, Miércoles y Viernes por la tarde" },
+  equipo: { type: ["string", "null"], maxLength: 200, example: "Mancuernas y banco" },
+  lesiones: { type: ["string", "null"], maxLength: 500, example: "Ninguna" },
+  limitaciones: { type: ["string", "null"], maxLength: 500, example: "Dolor en la rodilla derecha" },
+  observaciones: { type: ["string", "null"], maxLength: 500, example: "Quiero enfocarme en tren superior" },
+};
+
+const cuestionarioSalida = {
+  type: "object",
+  properties: { ...camposCuestionario, actualizadoEn: { type: "string", format: "date-time" } },
+};
+
+const ejemploCuestionario = {
+  objetivo: "Ganar masa muscular",
+  experiencia: "principiante",
+  disponibilidad: "Lunes, Miércoles y Viernes por la tarde",
+  equipo: "Mancuernas y banco",
+  lesiones: "Ninguna",
+  limitaciones: "Dolor en la rodilla derecha",
+  observaciones: "Quiero enfocarme en tren superior",
+  actualizadoEn: "2026-12-07T16:30:00.000Z",
+};
+
 export const especificacion = {
   openapi: "3.1.0",
   info: {
@@ -318,6 +344,10 @@ export const especificacion = {
       description:
         "Registro de lo que el cliente entrenó. Flujo: 1) `GET /rutinas/hoy` para saber qué toca, " +
         "2) al terminar, `POST /sesiones` con las series que hizo.",
+    },
+    {
+      name: "Cuestionario",
+      description: "Cuestionario inicial del cliente (objetivo, experiencia, disponibilidad, lesiones...). Lo llena y consulta el cliente; el entrenador lo ve en `GET /clientes/{id}`.",
     },
   ],
   components: {
@@ -1042,6 +1072,62 @@ export const especificacion = {
           401: error401,
           403: error403Rol,
           404: respuestaError("El día no existe o no es de una rutina del cliente", { mensaje: "Día de rutina no encontrado" }),
+        },
+      },
+    },
+
+    // ─────────────── Cuestionario ───────────────
+
+    "/cuestionarios": {
+      post: {
+        tags: ["Cuestionario"],
+        summary: "Llenar o actualizar mi cuestionario (cliente)",
+        description:
+          "Crea el cuestionario del cliente o, si ya tenía uno, lo actualiza (es uno por cliente). **201** la primera vez, **200** al actualizar. " +
+          "`objetivo`, `experiencia` y `disponibilidad` son obligatorios. Los opcionales que no se manden se conservan; " +
+          "mandar `null` o texto vacío los borra.",
+        security: conToken,
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { type: "object", required: ["objetivo", "experiencia", "disponibilidad"], properties: camposCuestionario },
+              example: {
+                objetivo: "Ganar masa muscular",
+                experiencia: "principiante",
+                disponibilidad: "Lunes, Miércoles y Viernes por la tarde",
+                equipo: "Mancuernas y banco",
+                lesiones: "Ninguna",
+                limitaciones: "Dolor en la rodilla derecha",
+                observaciones: "Quiero enfocarme en tren superior",
+              },
+            },
+          },
+        },
+        responses: {
+          200: respuestaOk("Cuestionario actualizado", { type: "object", properties: { cuestionario: cuestionarioSalida } }, { cuestionario: ejemploCuestionario }),
+          201: respuestaOk("Cuestionario creado", { type: "object", properties: { cuestionario: cuestionarioSalida } }, { cuestionario: ejemploCuestionario }),
+          400: error400,
+          401: error401,
+          403: error403Rol,
+        },
+      },
+    },
+
+    "/cuestionarios/mi-cuestionario": {
+      get: {
+        tags: ["Cuestionario"],
+        summary: "Ver mi cuestionario (cliente)",
+        description: "Regresa `{ cuestionario }`, o `{ cuestionario: null }` si todavía no lo ha llenado (así la app sabe si mostrar el formulario).",
+        security: conToken,
+        responses: {
+          200: respuestaOk(
+            "Mi cuestionario (o null si aún no lo llena)",
+            { type: "object", properties: { cuestionario: { oneOf: [cuestionarioSalida, { type: "null" }] } } },
+            { cuestionario: ejemploCuestionario }
+          ),
+          401: error401,
+          403: error403Rol,
         },
       },
     },
