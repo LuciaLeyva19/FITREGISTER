@@ -5,7 +5,7 @@
 ## 1. Antes de empezar
 
 1. Sigue la sección **"API REST"** del `README.md` para levantar la API en tu computadora. Usa la cadena de la base del equipo que te pasa el responsable de la API. La base es compartida: usa solo los correos de prueba de abajo, y cuando termines avisa para que se borren esos datos.
-2. Abre la documentación interactiva: http://localhost:4000/api/v1/docs
+2. Abre la documentación interactiva: https://fitregister-emau.onrender.com/api/v1/docs (API desplegada; no necesitas levantar nada. Si la pruebas en tu computadora, es http://localhost:4000/api/v1/docs). La primera petición puede tardar hasta un minuto mientras Render enciende el servidor.
    - Cada endpoint tiene un botón **Test Request** para mandar la petición.
    - Para las rutas que piden token: copia el `token` de la respuesta de registro o login y pégalo en **Authentication → Bearer** (arriba a la derecha).
    - Si prefieres Postman: misma dirección, *Body → raw → JSON* y *Authorization → Bearer Token*.
@@ -18,7 +18,7 @@
 | **C1** | cliente | `c1@prueba.com` | `Segura123` |
 | **C2** | cliente | `c2@prueba.com` | `Segura123` |
 
-Todas las rutas empiezan con `http://localhost:4000/api/v1`.
+Todas las rutas empiezan con `https://fitregister-emau.onrender.com/api/v1` (o `http://localhost:4000/api/v1` en local).
 
 ## 2. Cómo registrar los resultados
 

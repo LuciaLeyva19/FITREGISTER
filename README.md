@@ -127,8 +127,16 @@ La base es compartida, así que **las migraciones solo las maneja el responsable
 `npm run dev` usa `tsx watch`, que reinicia el servidor cada vez que guardas un archivo. Si cambias el `.env` o el schema, reinícialo a mano.
 
 ### Comprobar que funciona
-- Estado: http://localhost:4000/api/v1/salud debe responder `{ "estado": "ok", "baseDeDatos": "conectada" }`.
-- Documentación interactiva (Scalar): http://localhost:4000/api/v1/docs. Ahí se pueden probar todos los endpoints desde el navegador.
+**API desplegada (Render):** https://fitregister-emau.onrender.com/api/v1. La PWA y la app móvil deben usar esta dirección; no hace falta levantar la API en tu computadora para usarla.
+
+| | Desplegada | Local (`npm run dev`) |
+|---|---|---|
+| Estado | https://fitregister-emau.onrender.com/api/v1/salud | http://localhost:4000/api/v1/salud |
+| Documentación (Scalar) | https://fitregister-emau.onrender.com/api/v1/docs | http://localhost:4000/api/v1/docs |
+
+`/salud` debe responder `{ "estado": "ok", "baseDeDatos": "conectada" }`. En Scalar se pueden probar todos los endpoints desde el navegador.
+
+El plan gratuito de Render apaga el servidor cuando no se usa: la **primera** petición después de un rato puede tardar hasta un minuto en responder.
 
 ### Endpoints
 Todas las rutas empiezan con `/api/v1`. Las rutas protegidas necesitan el encabezado `Authorization: Bearer <token>`.
