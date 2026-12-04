@@ -1,5 +1,4 @@
 import { HttpClient } from '@angular/common/http';
-import type { OnInit} from '@angular/core';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonContent, IonHeader, IonSelect, IonSelectOption, IonTextarea, IonTitle, IonToolbar, ToastController } from '@ionic/angular';
@@ -45,7 +44,7 @@ import { FrHeroComponent } from '../../shared/fr-hero';
     }
   </ion-content>`,
 })
-export class SolicitudesPage implements OnInit {
+export class SolicitudesPage {
   private http = inject(HttpClient);
   private toast = inject(ToastController);
   private baseUrl = environment.apiUrl;
@@ -55,7 +54,9 @@ export class SolicitudesPage implements OnInit {
   mensaje = '';
   enviando = signal(false);
 
-  ngOnInit(): void {
+  // Ionic deja las pestañas vivas (ngOnInit corre una sola vez): se recarga cada vez que se entra,
+  // así se ve el estado actualizado cuando el entrenador atiende una solicitud
+  ionViewWillEnter(): void {
     this.cargarSolicitudes();
   }
 
