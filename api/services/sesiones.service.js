@@ -3,6 +3,7 @@ import { ErrorApi } from "../utils/ErrorApi.js";
 import { obtenerClienteId, obtenerEntrenadorId } from "./perfiles.service.js";
 import { verificarClienteVinculado } from "./clientes.service.js";
 import { obtenerPlan } from "./planes.service.js";
+import { buscarRutinaActiva } from "./rutinas.service.js";
 import { LIMITES_FREE } from "../utils/planes.js";
 import {
   aTexto,
@@ -44,6 +45,7 @@ function sesionHistorial(sesion, cuentaParaCumplimiento) {
     fecha,
     diaRealizado: diaDeLaSemana(fecha),
     estado: sesion.estado,
+    rutinaDiaId: sesion.rutinaDiaId, // igual que dia.id; atajo que pidió la app móvil
     rutina: { id: sesion.rutina.id, nombre: sesion.rutina.nombre, estado: sesion.rutina.estado },
     // Copia guardada al registrar la sesión: no se pierde aunque la rutina se edite o archive.
     // `id` puede ser null si el entrenador quitó ese día de la rutina después.
@@ -182,6 +184,70 @@ async function historial(filtro, { desde, hasta } = {}, limite = null) {
   }
 
   return resultado.reverse(); // de la más reciente a la más vieja
+}
+
+// Calendario de la semana (lunes a domingo) del cliente, con su rutina activa.
+// Las sesiones "pendientes" no se guardan en la base: se calculan aquí. Un día de entrenamiento
+// está "completada" si el cliente ya registró ESA sesión en la semana, aunque haya sido otro
+// día (la del lunes hecha el martes cuenta para el lunes); si no, "pendiente".
+//   tipo: "entrenamiento" | "descanso" | "fuera_de_rutina" (antes del inicio o después del fin)
+//         | "sin_rutina" (no tiene rutina activa)
+export async function obtenerSemana(usuarioId, fecha = hoy()) {
+  const clienteId = await obtenerClienteId(usuarioId);
+  const rutina = await buscarRutinaActiva(clienteId);
+
+  const desde = lunesDeLaSemana(fecha);
+  const hasta = restarDias(desde, -6);
+  const fechas = Array.from({ length: 7 }, (_, i) => restarDias(desde, -i));
+
+  if (!rutina) {
+    return {
+      desde, hasta, hoy: hoy(), rutina: null, semana: null,
+      dias: fechas.map((f) => ({ fecha: f, diaSemana: diaDeLaSemana(f), tipo: "sin_rutina", estado: null, rutinaDiaId: null, nombre: null, sesion: null })),
+    };
+  }
+
+  const sesiones = await prisma.sesion.findMany({
+    where: { clienteId, rutinaId: rutina.id, estado: "completada", fecha: { gte: aDate(desde), lte: aDate(hasta) } },
+    orderBy: [{ fecha: "asc" }, { id: "asc" }],
+  });
+  // La primera sesión completada de cada día de la rutina en esta semana
+  const completadas = new Map();
+  for (const sesion of sesiones) {
+    if (sesion.diaSemana && !completadas.has(sesion.diaSemana)) completadas.set(sesion.diaSemana, sesion);
+  }
+
+  const inicio = aTexto(rutina.fechaInicio);
+  const fin = aTexto(rutina.fechaFin);
+
+  const dias = fechas.map((f) => {
+    const diaSemana = diaDeLaSemana(f);
+    const dia = rutina.dias.find((d) => d.diaSemana === diaSemana);
+    const base = { fecha: f, diaSemana, rutinaDiaId: dia?.id ?? null, nombre: dia?.nombre ?? null };
+
+    if (f < inicio || (fin && f > fin)) {
+      return { ...base, tipo: "fuera_de_rutina", estado: null, sesion: null };
+    }
+    if (!dia) {
+      return { ...base, tipo: "descanso", estado: null, sesion: null };
+    }
+    const sesion = completadas.get(diaSemana);
+    return {
+      ...base,
+      tipo: "entrenamiento",
+      estado: sesion ? "completada" : "pendiente",
+      sesion: sesion ? { id: sesion.id, fecha: aTexto(sesion.fecha) } : null,
+    };
+  });
+
+  return {
+    desde,
+    hasta,
+    hoy: hoy(),
+    rutina: { id: rutina.id, nombre: rutina.nombre, fechaInicio: inicio, fechaFin: fin },
+    semana: semanaDeRutina(rutina.fechaInicio, desde),
+    dias,
+  };
 }
 
 // Historial del propio cliente (app móvil)

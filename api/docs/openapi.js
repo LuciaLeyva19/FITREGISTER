@@ -47,6 +47,7 @@ const sesionHistorial = {
     fecha: { type: "string", format: "date", description: "Fecha real del entrenamiento" },
     diaRealizado: { type: "string", enum: ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"], description: "Día de la semana de `fecha`" },
     estado: { type: "string", enum: ["pendiente", "completada", "incompleta"], description: "Estado de cumplimiento" },
+    rutinaDiaId: { type: ["integer", "null"], description: "Igual que `dia.id`" },
     rutina: {
       type: "object",
       properties: {
@@ -103,6 +104,7 @@ const ejemploSesionHistorial = {
   fecha: "2026-12-10",
   diaRealizado: "jueves",
   estado: "completada",
+  rutinaDiaId: 4,
   rutina: { id: 12, nombre: "Fuerza - Diciembre", estado: "activa" },
   dia: { id: 4, diaSemana: "lunes", nombre: "Pierna" },
   semana: 2,
@@ -1271,6 +1273,92 @@ export const especificacion = {
               properties: { sesiones: { type: "array", items: ref("SesionHistorial") } },
             },
             { sesiones: [ejemploSesionHistorial] }
+          ),
+          400: error400,
+          401: error401,
+          403: error403Rol,
+        },
+      },
+    },
+
+    "/sesiones/semana-actual": {
+      get: {
+        tags: ["Sesiones"],
+        summary: "Calendario de la semana: qué días están completados o pendientes (cliente)",
+        description:
+          "Los 7 días (lunes a domingo) de la semana actual, o de la semana de `fecha`, con la rutina activa. " +
+          "Las sesiones pendientes no se guardan en la base: se calculan. Un día de entrenamiento está `completada` si " +
+          "el cliente ya registró esa sesión en la semana, **aunque haya sido otro día** (la del lunes hecha el martes " +
+          "marca el lunes como completado; `sesion.fecha` dice cuándo la hizo); si no, `pendiente`.\n\n" +
+          "`tipo`: `entrenamiento`, `descanso` (la rutina no tiene ese día), `fuera_de_rutina` (antes de `fechaInicio` " +
+          "o después de `fechaFin`) o `sin_rutina` (no tiene rutina activa; entonces `rutina` es null).",
+        security: conToken,
+        parameters: [
+          { name: "fecha", in: "query", required: false, description: "AAAA-MM-DD de cualquier día de la semana a ver", schema: { type: "string", format: "date" } },
+        ],
+        responses: {
+          200: respuestaOk(
+            "Semana",
+            {
+              type: "object",
+              properties: {
+                desde: { type: "string", format: "date", description: "Lunes" },
+                hasta: { type: "string", format: "date", description: "Domingo" },
+                hoy: { type: "string", format: "date" },
+                rutina: {
+                  oneOf: [
+                    {
+                      type: "object",
+                      properties: {
+                        id: { type: "integer" },
+                        nombre: { type: "string" },
+                        fechaInicio: { type: "string", format: "date" },
+                        fechaFin: { type: ["string", "null"], format: "date" },
+                      },
+                    },
+                    { type: "null" },
+                  ],
+                },
+                semana: { type: ["integer", "null"], description: "Semana de la rutina (1 = la primera)" },
+                dias: {
+                  type: "array",
+                  description: "Siempre 7, de lunes a domingo",
+                  items: {
+                    type: "object",
+                    properties: {
+                      fecha: { type: "string", format: "date" },
+                      diaSemana: { type: "string", enum: diasSemana },
+                      tipo: { type: "string", enum: ["entrenamiento", "descanso", "fuera_de_rutina", "sin_rutina"] },
+                      estado: { type: ["string", "null"], enum: ["completada", "pendiente", null], description: "Solo en días de entrenamiento" },
+                      rutinaDiaId: { type: ["integer", "null"], description: "El que se manda en POST /sesiones" },
+                      nombre: { type: ["string", "null"] },
+                      sesion: {
+                        oneOf: [
+                          { type: "object", properties: { id: { type: "integer" }, fecha: { type: "string", format: "date", description: "Cuándo la hizo de verdad" } } },
+                          { type: "null" },
+                        ],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            {
+              desde: "2026-11-30",
+              hasta: "2026-12-06",
+              hoy: "2026-12-04",
+              rutina: { id: 12, nombre: "Pierna y glúteo", fechaInicio: "2026-11-02", fechaFin: null },
+              semana: 5,
+              dias: [
+                { fecha: "2026-11-30", diaSemana: "lunes", tipo: "entrenamiento", estado: "completada", rutinaDiaId: 4, nombre: "Pierna", sesion: { id: 31, fecha: "2026-12-01" } },
+                { fecha: "2026-12-01", diaSemana: "martes", tipo: "descanso", estado: null, rutinaDiaId: null, nombre: null, sesion: null },
+                { fecha: "2026-12-02", diaSemana: "miercoles", tipo: "entrenamiento", estado: "pendiente", rutinaDiaId: 5, nombre: "Glúteo", sesion: null },
+                { fecha: "2026-12-03", diaSemana: "jueves", tipo: "descanso", estado: null, rutinaDiaId: null, nombre: null, sesion: null },
+                { fecha: "2026-12-04", diaSemana: "viernes", tipo: "entrenamiento", estado: "pendiente", rutinaDiaId: 6, nombre: "Viernes", sesion: null },
+                { fecha: "2026-12-05", diaSemana: "sabado", tipo: "descanso", estado: null, rutinaDiaId: null, nombre: null, sesion: null },
+                { fecha: "2026-12-06", diaSemana: "domingo", tipo: "descanso", estado: null, rutinaDiaId: null, nombre: null, sesion: null },
+              ],
+            }
           ),
           400: error400,
           401: error401,

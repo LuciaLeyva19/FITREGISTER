@@ -162,6 +162,7 @@ Todas las rutas empiezan con `/api/v1`. Las rutas protegidas necesitan el encabe
 | `POST /imagenes/ejercicios` | Entrenador | Subir la foto de un ejercicio (`multipart/form-data`, campo `imagen`, máx. 3 MB) |
 | `POST /sesiones` | Cliente | Registrar lo que entrenó: `{ rutinaDiaId, registros: [{ ejercicioId, numeroSerie, pesoKg?, repeticiones }] }` |
 | `GET /sesiones` | Cliente | Su historial de entrenamientos con las series (filtros opcionales `?desde=&hasta=`) |
+| `GET /sesiones/semana-actual` | Cliente | Calendario de la semana: cada día con su estado (completada, pendiente o descanso) |
 | `POST /cuestionarios` | Cliente | Llenar o actualizar su cuestionario inicial |
 | `GET /cuestionarios/mi-cuestionario` | Cliente | Ver su cuestionario |
 | `POST /solicitudes` | Cliente | Enviar una consulta o solicitud a su entrenador: `{ tipo, mensaje }` |

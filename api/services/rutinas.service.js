@@ -250,7 +250,8 @@ export async function obtenerRutina(usuario, id) {
 
 // ─────────────── Cliente ───────────────
 
-async function buscarRutinaActiva(clienteId) {
+// También la usa sesiones.service (calendario de la semana)
+export async function buscarRutinaActiva(clienteId) {
   await finalizarVencidas({ clienteId });
   return prisma.rutina.findFirst({
     where: { clienteId, estado: "activa" },
