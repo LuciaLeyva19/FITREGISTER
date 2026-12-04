@@ -1,0 +1,106 @@
+// For information on how to create your own theme, please refer to:
+// https://ionicframework.com/docs/theming/
+/* FITREGISTER móvil: mismo estilo que la PWA.
+   Si tu PWA usa otros colores, cambia solo los valores --fr-* y --ion-color-primary*. */
+html:root:root {
+  color-scheme: dark;
+  --fr-fondo: #0a1018;
+  --fr-superficie: #101a2a;
+  --fr-borde: #1d2b3d;
+  --fr-acento: #20e3b2;
+  --fr-texto: #f2f6fb;
+  --fr-muted: #8fa0b5;
+
+  --ion-font-family: Inter, 'Segoe UI', Roboto, system-ui, sans-serif;
+  --ion-background-color: #0a1018;
+  --ion-background-color-rgb: 10, 16, 24;
+  --ion-text-color: #f2f6fb;
+  --ion-text-color-rgb: 242, 246, 251;
+  --ion-toolbar-background: transparent;
+  --ion-toolbar-color: #f2f6fb;
+  --ion-tab-bar-background: #0c1420;
+  --ion-tab-bar-color: #8fa0b5;
+  --ion-tab-bar-color-selected: #20e3b2;
+  --ion-tab-bar-border-color: #1d2b3d;
+  --ion-item-background: transparent;
+  --ion-item-border-color: #1d2b3d;
+  --ion-card-background: #101a2a;
+  --ion-card-color: #8fa0b5;
+
+  --ion-color-primary: #20e3b2;
+  --ion-color-primary-rgb: 32, 227, 178;
+  --ion-color-primary-contrast: #04120e;
+  --ion-color-primary-contrast-rgb: 4, 18, 14;
+  --ion-color-primary-shade: #1cc89d;
+  --ion-color-primary-tint: #36e6b9;
+
+  @for $i from 1 through 19 {
+    --ion-color-step-#{$i * 50}: #{mix(#f2f6fb, #0d1522, $i * 5%)};
+  }
+}
+
+ion-content { --background: linear-gradient(180deg, #0e2b2a 0, #0a1018 280px) no-repeat, #0a1018; }
+ion-header { box-shadow: none; }
+ion-toolbar { --border-width: 0; --background: transparent; }
+ion-title { text-align: left; padding-inline: 1rem; }
+ion-list { background: transparent; }
+
+/* Marca */
+.fr-logo { font-weight: 800; letter-spacing: .06em; color: #fff; }
+.fr-logo b { color: var(--fr-acento); font-weight: 800; }
+.fr-logo-grande { font-size: 1.1rem; margin: 1rem 0 0; }
+
+/* Título grande con palabra resaltada */
+.fr-hero { padding: 1rem 0 1.1rem; }
+.fr-hero h1 { margin: 0; font-size: 2.1rem; line-height: 1.05; font-weight: 800; letter-spacing: -.02em; color: #fff; }
+.fr-hero h1 em { font-style: normal; color: var(--fr-acento); }
+.fr-hero p { margin: .6rem 0 .8rem; color: var(--fr-muted); font-size: .92rem; line-height: 1.4; }
+.fr-hero i { display: block; width: 3.5rem; height: 3px; border-radius: 2px; background: var(--fr-acento); }
+
+/* Tarjetas */
+ion-card { margin: 0 0 .9rem; background: var(--fr-superficie); border: 1px solid var(--fr-borde); border-radius: 16px; box-shadow: none; }
+ion-card-title { color: #fff; font-size: 1.05rem; font-weight: 700; }
+ion-card-subtitle { color: var(--fr-muted); text-transform: none; letter-spacing: 0; font-size: .8rem; font-weight: 500; }
+ion-card-content { color: var(--fr-muted); font-size: .92rem; }
+.fr-glow { background: linear-gradient(135deg, #0f3a37 0%, #101a2a 65%); }
+.fr-stat { border-left: 3px solid var(--fr-acento); }
+.fr-stat ion-card-content { display: flex; align-items: center; gap: .7rem; padding: .9rem; }
+.fr-stat small { font-weight: 600; color: #fff; font-size: .72rem; }
+.fr-dos { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.fr-num { font-size: 1.9rem; font-weight: 800; color: #fff; line-height: 1.1; }
+.fr-icono { flex: none; width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--fr-acento); color: #04120e; display: grid; place-items: center; font-size: 1.2rem; }
+.fr-avatar { width: 3rem; height: 3rem; font-weight: 800; font-size: 1rem; }
+.fr-persona { display: flex; align-items: center; gap: .9rem; }
+.fr-nombre { color: #fff; font-weight: 700; font-size: 1.1rem; }
+
+/* Textos, etiquetas y estados */
+.fr-link { color: var(--fr-acento); font-weight: 600; }
+.fr-sub { margin: 1.1rem 0 .4rem; color: #fff; font-weight: 600; }
+.fr-pill { display: inline-flex; align-items: center; gap: .4rem; border: 1px solid var(--fr-borde); border-radius: 999px; padding: .2rem .65rem; font-size: .75rem; color: var(--fr-muted); }
+.fr-pill::before { content: ''; width: .45rem; height: .45rem; border-radius: 50%; background: #f5b942; }
+.fr-pill.ok::before { background: var(--fr-acento); }
+.fr-estado { border: 1px solid currentColor; border-radius: 999px; padding: .15rem .6rem; font-size: .72rem; font-weight: 700; }
+.fr-estado[data-e='pendiente'] { color: #f5b942; }
+.fr-estado[data-e='atendida'] { color: var(--fr-acento); }
+.fr-estado[data-e='rechazada'] { color: #ff6b6b; }
+.fr-estado[data-e='incompleta'] { color: var(--fr-muted); }
+
+/* Semana (como la gráfica de la PWA) */
+.fr-semana { display: flex; justify-content: space-between; padding-top: .4rem; }
+.fr-dia { display: grid; justify-items: center; gap: .5rem; font-size: .7rem; color: var(--fr-muted); }
+.fr-dia span { width: .9rem; height: .9rem; border-radius: 50%; background: var(--fr-borde); }
+.fr-dia.ok span { background: var(--fr-acento); box-shadow: 0 0 10px rgba(32, 227, 178, .55); }
+
+/* Series de la sesión e historial */
+.fr-serie { display: grid; grid-template-columns: 4.2rem 1fr 1fr; gap: .5rem; align-items: center; margin-top: .6rem; color: #fff; font-size: .85rem; }
+.fr-detalle { padding: .5rem 1rem 1rem; background: #0d1624; color: var(--fr-muted); }
+.fr-detalle strong { color: #fff; }
+.fr-detalle p { margin: .25rem 0; }
+ion-accordion-group { border: 1px solid var(--fr-borde); border-radius: 16px; overflow: hidden; background: var(--fr-superficie); }
+
+/* Formularios, botones y chips */
+ion-input, ion-select, ion-textarea { --border-color: var(--fr-borde); --border-radius: 12px; --highlight-color-focused: var(--fr-acento); --color: #fff; }
+ion-button { --border-radius: 12px; --box-shadow: none; text-transform: none; font-weight: 700; letter-spacing: 0; }
+ion-chip { --background: var(--fr-acento); --color: #04120e; font-weight: 600; }
+ion-chip.chip-outline { --background: transparent; --color: var(--fr-muted); border: 1px solid var(--fr-borde); }
+ion-tab-bar { border-top: 1px solid var(--fr-borde); }
