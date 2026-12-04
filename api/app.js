@@ -43,6 +43,7 @@ app.use("/api/v1/imagenes", imagenesRoutes);
 app.use("/api/v1/sesiones", sesionesRoutes);
 app.use("/api/v1/cuestionarios", cuestionariosRoutes);
 app.use("/api/v1/solicitudes", solicitudesRoutes);
+app.get(["/", "/api/v1"], (req, res) => res.redirect("/api/v1/docs"));
 
 // Siempre al final
 app.use(rutaNoEncontrada);
