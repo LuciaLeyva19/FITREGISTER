@@ -26,9 +26,9 @@ export interface DatosRutinaApi {
   dias: DiaRutinaApi[];
 }
 
-// Datos para crear y asignar una rutina.
 export interface CrearRutinaApi extends DatosRutinaApi {
   clienteId: number;
+  operacionId?: string;
 }
 
 // Estados de una rutina.
@@ -44,9 +44,9 @@ export interface ClienteRutinaApi {
   apellidos: string;
 }
 
-// Resumen de una rutina.
 export interface RutinaResumenApi {
   id: number;
+  operacionId?: string | null;
   nombre: string;
   descripcion: string | null;
   fechaInicio: string;

@@ -1327,11 +1327,8 @@ export class PlanesService {
         const actual = solicitud.result as
           RegistroPlanes | undefined;
 
-        // Evitar repetir una creación pendiente de confirmación.
-        if (
-          actual?.creacionesEnCurso?.[planId] ||
-          actual?.idsSincronizados?.[planId]
-        ) {
+        // Evitar crear una rutina que ya fue sincronizada.
+        if (actual?.idsSincronizados?.[planId]) {
           return;
         }
 
@@ -1477,11 +1474,16 @@ export class PlanesService {
     }
 
     let respuesta: RutinaDetalleApi;
+    let planEnviado = plan;
 
     if (idRemoto !== null) {
 
       // Actualizar una rutina existente.
-      const { clienteId: _, ...datosEdicion } = datos;
+      const {
+        clienteId: _,
+        operacionId: __,
+        ...datosEdicion
+      } = datos;
 
       respuesta = await this.rutinasApiService.editar(
         idRemoto,
@@ -1490,7 +1492,9 @@ export class PlanesService {
 
     } else {
 
-      // Registrar el intento antes de crear la rutina.
+      // Reutilizar el UUID de la rutina en cada intento.
+      const operacionId = plan.id;
+
       const registrado = await this.registrarIntentoCreacion(
         clienteId,
         plan.id,
@@ -1499,7 +1503,7 @@ export class PlanesService {
 
       if (!registrado) {
         throw new Error(
-          'La rutina tiene una creación pendiente de confirmar.'
+          'La rutina ya tiene una sincronización registrada.'
         );
       }
 
@@ -1507,12 +1511,6 @@ export class PlanesService {
         !navigator.onLine ||
         this.obtenerPropietarioId() !== propietarioId
       ) {
-        await this.retirarIntentoCreacion(
-          clienteId,
-          plan.id,
-          propietarioId
-        );
-
         throw new Error(
           'La sincronización fue interrumpida antes del envío.'
         );
@@ -1520,9 +1518,10 @@ export class PlanesService {
 
       try {
 
-        respuesta = await this.rutinasApiService.crear(
-          datos
-        );
+        respuesta = await this.rutinasApiService.crear({
+          ...datos,
+          operacionId
+        });
 
       } catch (error) {
 
@@ -1537,6 +1536,27 @@ export class PlanesService {
 
         throw error;
       }
+
+      // Comprobar que la API reconoce la operación.
+      if (respuesta.operacionId !== operacionId) {
+        throw new Error(
+          'El servidor no confirmó el identificador de operación.'
+        );
+      }
+
+      // Evitar recuperar automáticamente una rutina archivada.
+      if (respuesta.estado === 'archivada') {
+        throw new Error(
+          'La rutina fue archivada en el servidor.'
+        );
+      }
+
+      // Conservar posibles cambios locales realizados
+      // después de un intento anterior de creación.
+      planEnviado = {
+        ...this.convertirRutinaApi(respuesta),
+        id: plan.id
+      };
     }
 
     if (this.obtenerPropietarioId() !== propietarioId) {
@@ -1550,7 +1570,7 @@ export class PlanesService {
       clienteId,
       respuesta,
       plan.id,
-      plan
+      planEnviado
     );
   }
 
