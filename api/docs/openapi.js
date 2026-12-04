@@ -445,6 +445,7 @@ const rutinaDia = {
               id: { type: "integer" },
               nombre: { type: "string" },
               grupoMuscular: { type: "string" },
+              instrucciones: { type: ["string", "null"] },
               imagenUrl: { type: ["string", "null"] },
             },
           },

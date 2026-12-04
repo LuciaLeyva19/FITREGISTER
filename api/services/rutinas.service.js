@@ -60,6 +60,7 @@ function diaDetalle(dia) {
         id: asignado.ejercicio.id,
         nombre: asignado.ejercicio.nombre,
         grupoMuscular: asignado.ejercicio.grupoMuscular,
+        instrucciones: asignado.ejercicio.instrucciones,
         imagenUrl: asignado.ejercicio.imagenUrl,
       },
     })),
