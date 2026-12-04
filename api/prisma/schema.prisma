@@ -318,7 +318,11 @@ model Sesion {
   clienteId   Int          @map("cliente_id")
   rutinaId    Int          @map("rutina_id")
   rutinaDiaId Int?         @map("rutina_dia_id")
-  fecha       DateTime     @db.Date
+  // Copia del día que se completó (la "sesión del lunes"), para que el historial no dependa
+  // de la rutina: si el entrenador la edita, rutinaDiaId puede quedar en null.
+  diaSemana   DiaSemana?   @map("dia_semana")
+  diaNombre   String?      @map("dia_nombre") @db.VarChar(100)
+  fecha       DateTime     @db.Date // fecha REAL en que se entrenó
   estado      EstadoSesion @default(pendiente)
   inicio      DateTime?
   fin         DateTime?

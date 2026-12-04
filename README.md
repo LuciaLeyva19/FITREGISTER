@@ -146,6 +146,7 @@ Todas las rutas empiezan con `/api/v1`. Las rutas protegidas necesitan el encabe
 | `GET /clientes` | Entrenador | Lista de clientes vinculados |
 | `POST /clientes` | Entrenador | Agregar un cliente por su correo: `{ correo }` |
 | `GET /clientes/:id` | Entrenador | Detalle de un cliente vinculado |
+| `GET /clientes/:id/sesiones` | Entrenador | Historial de entrenamientos del cliente (`?desde=&hasta=`; plan gratuito: últimos 30 días) |
 | `DELETE /clientes/:id` | Entrenador | Desvincular un cliente (no borra su historial) |
 | `GET /ejercicios` | Entrenador | Catálogo de ejercicios |
 | `POST /ejercicios` | Entrenador | Crear un ejercicio: `{ nombre, grupoMuscular, instrucciones?, imagenUrl? }` |

@@ -37,6 +37,82 @@ const perfilCliente = {
   ],
 };
 
+const sesionHistorial = {
+  type: "object",
+  description:
+    "Los días de la rutina son sugeridos: si el cliente hace la sesión del lunes el jueves, `dia.diaSemana` = `lunes` " +
+    "(qué sesión completó) y `fecha` / `diaRealizado` = el jueves (cuándo la hizo).",
+  properties: {
+    id: { type: "integer" },
+    fecha: { type: "string", format: "date", description: "Fecha real del entrenamiento" },
+    diaRealizado: { type: "string", enum: ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"], description: "Día de la semana de `fecha`" },
+    estado: { type: "string", enum: ["pendiente", "completada", "incompleta"], description: "Estado de cumplimiento" },
+    rutina: {
+      type: "object",
+      properties: {
+        id: { type: "integer" },
+        nombre: { type: "string" },
+        estado: { type: "string", enum: ["activa", "finalizada", "archivada"] },
+      },
+    },
+    dia: {
+      description:
+        "La sesión (día) que se completó. Es una copia guardada al registrarla: no cambia aunque la rutina se edite o archive. " +
+        "`id` queda en null si el entrenador quitó ese día de la rutina. `dia` completo es null solo en sesiones muy viejas sin ese dato.",
+      oneOf: [
+        {
+          type: "object",
+          properties: {
+            id: { type: ["integer", "null"] },
+            diaSemana: { type: "string", enum: ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"] },
+            nombre: { type: "string" },
+          },
+        },
+        { type: "null" },
+      ],
+    },
+    semana: { type: "integer", description: "Semana de la rutina en que cae `fecha` (1 = la primera, de lunes a domingo)" },
+    cuentaParaCumplimiento: {
+      type: "boolean",
+      description:
+        "true la primera vez que se completa esa sesión (día) en esa semana de la rutina; false si es repetida. " +
+        "Para el cumplimiento semanal, cuenta solo las que tienen true.",
+    },
+    registros: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "integer" },
+          rutinaEjercicioId: { type: ["integer", "null"] },
+          numeroSerie: { type: "integer" },
+          pesoKg: { type: ["number", "null"] },
+          repeticiones: { type: "integer" },
+          ejercicio: {
+            type: "object",
+            properties: { id: { type: "integer" }, nombre: { type: "string" }, grupoMuscular: { type: "string" } },
+          },
+        },
+      },
+    },
+  },
+};
+
+const ejemploSesionHistorial = {
+  id: 31,
+  fecha: "2026-12-10",
+  diaRealizado: "jueves",
+  estado: "completada",
+  rutina: { id: 12, nombre: "Fuerza - Diciembre", estado: "activa" },
+  dia: { id: 4, diaSemana: "lunes", nombre: "Pierna" },
+  semana: 2,
+  cuentaParaCumplimiento: true,
+  registros: [
+    { id: 101, rutinaEjercicioId: 25, numeroSerie: 1, pesoKg: 50.5, repeticiones: 10, ejercicio: { id: 17, nombre: "Sentadilla", grupoMuscular: "Pierna" } },
+    { id: 102, rutinaEjercicioId: 25, numeroSerie: 2, pesoKg: 55, repeticiones: 8, ejercicio: { id: 17, nombre: "Sentadilla", grupoMuscular: "Pierna" } },
+  ],
+};
+
 const tiposSolicitud = ["solicitud_cambio_ejercicio", "solicitud_nueva_rutina", "consulta"];
 
 const solicitud = {
@@ -403,6 +479,7 @@ export const especificacion = {
       Usuario: usuario,
       PerfilCliente: perfilCliente,
       Solicitud: solicitud,
+      SesionHistorial: sesionHistorial,
       Error: error,
       Cliente: cliente,
       EntrenadorVinculado: entrenadorVinculado,
@@ -679,6 +756,44 @@ export const especificacion = {
             mensaje: "No existe un cliente registrado con ese correo",
           }),
           409: respuestaError("Ya está vinculado", { mensaje: "El cliente ya tiene otro entrenador vinculado" }),
+        },
+      },
+    },
+
+    "/clientes/{id}/sesiones": {
+      get: {
+        tags: ["Clientes"],
+        summary: "Historial de entrenamientos de un cliente vinculado (entrenador)",
+        description:
+          "Para el módulo de Seguimiento. Sesiones del cliente en las rutinas que asignó este entrenador, de la más reciente " +
+          "a la más vieja, con sus series (ejercicio, peso y repeticiones). Se conservan aunque la rutina se edite, finalice " +
+          "o archive. **Plan FREE:** solo los últimos 30 días (`historialDesde`); si `desde` es anterior, se recorta. " +
+          "**PRO:** historial completo (`historialDesde: null`). Los datos viejos no se borran.\n\n" +
+          "**Cumplimiento semanal:** agrupa por `rutina.id` + `semana` y cuenta las sesiones con `cuentaParaCumplimiento: true` " +
+          "(una misma sesión repetida en la semana va en false), contra el número de días de la rutina.",
+        security: conToken,
+        parameters: [
+          parametroId("Id del cliente"),
+          { name: "desde", in: "query", required: false, description: "AAAA-MM-DD (inclusivo)", schema: { type: "string", format: "date" } },
+          { name: "hasta", in: "query", required: false, description: "AAAA-MM-DD (inclusivo)", schema: { type: "string", format: "date" } },
+        ],
+        responses: {
+          200: respuestaOk(
+            "Historial",
+            {
+              type: "object",
+              properties: {
+                plan: { type: "string", enum: ["FREE", "PRO"] },
+                historialDesde: { type: ["string", "null"], format: "date", description: "Fecha más vieja visible con el plan actual; null en PRO" },
+                sesiones: { type: "array", items: ref("SesionHistorial") },
+              },
+            },
+            { plan: "FREE", historialDesde: "2026-11-04", sesiones: [ejemploSesionHistorial] }
+          ),
+          400: error400,
+          401: error401,
+          403: error403Rol,
+          404: respuestaError("No existe o no está vinculado contigo", { mensaje: "Cliente no encontrado" }),
         },
       },
     },
@@ -1142,7 +1257,7 @@ export const especificacion = {
         summary: "Mi historial de entrenamientos (cliente)",
         description:
           "Sesiones que guardó el cliente, de la más reciente a la más vieja, con sus series y el nombre de cada ejercicio. " +
-          "`desde` y `hasta` son opcionales e inclusivos. `dia` puede ser `null` si el entrenador editó la rutina después.",
+          "`desde` y `hasta` son opcionales e inclusivos. Ver el esquema `SesionHistorial` para `dia`, `diaRealizado` y `cuentaParaCumplimiento`.",
         security: conToken,
         parameters: [
           { name: "desde", in: "query", required: false, description: "AAAA-MM-DD", schema: { type: "string", format: "date" } },
@@ -1153,59 +1268,9 @@ export const especificacion = {
             "Historial",
             {
               type: "object",
-              properties: {
-                sesiones: {
-                  type: "array",
-                  items: {
-                    type: "object",
-                    properties: {
-                      id: { type: "integer" },
-                      fecha: { type: "string", format: "date" },
-                      estado: { type: "string", enum: ["pendiente", "completada", "incompleta"] },
-                      rutina: { type: "object", properties: { id: { type: "integer" }, nombre: { type: "string" } } },
-                      dia: {
-                        oneOf: [
-                          { type: "object", properties: { id: { type: "integer" }, diaSemana: { type: "string" }, nombre: { type: "string" } } },
-                          { type: "null" },
-                        ],
-                      },
-                      registros: {
-                        type: "array",
-                        items: {
-                          type: "object",
-                          properties: {
-                            id: { type: "integer" },
-                            rutinaEjercicioId: { type: ["integer", "null"] },
-                            numeroSerie: { type: "integer" },
-                            pesoKg: { type: ["number", "null"] },
-                            repeticiones: { type: "integer" },
-                            ejercicio: {
-                              type: "object",
-                              properties: { id: { type: "integer" }, nombre: { type: "string" }, grupoMuscular: { type: "string" } },
-                            },
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
+              properties: { sesiones: { type: "array", items: ref("SesionHistorial") } },
             },
-            {
-              sesiones: [
-                {
-                  id: 31,
-                  fecha: "2026-12-07",
-                  estado: "completada",
-                  rutina: { id: 12, nombre: "Fuerza - Diciembre" },
-                  dia: { id: 4, diaSemana: "lunes", nombre: "Pierna" },
-                  registros: [
-                    { id: 101, rutinaEjercicioId: 25, numeroSerie: 1, pesoKg: 50.5, repeticiones: 10, ejercicio: { id: 17, nombre: "Sentadilla", grupoMuscular: "Pierna" } },
-                    { id: 102, rutinaEjercicioId: 25, numeroSerie: 2, pesoKg: 55, repeticiones: 8, ejercicio: { id: 17, nombre: "Sentadilla", grupoMuscular: "Pierna" } },
-                  ],
-                },
-              ],
-            }
+            { sesiones: [ejemploSesionHistorial] }
           ),
           400: error400,
           401: error401,

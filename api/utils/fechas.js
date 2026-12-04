@@ -30,6 +30,16 @@ export function diaDeLaSemana(texto) {
   return DIAS_SEMANA[(domingoPrimero + 6) % 7];
 }
 
+// "2026-12-03" menos 29 días -> "2026-11-04"
+export function restarDias(texto, dias) {
+  return aTexto(new Date(aDate(texto).getTime() - dias * UN_DIA));
+}
+
+// El lunes de la semana de una fecha (las semanas van de lunes a domingo)
+export function lunesDeLaSemana(texto) {
+  return restarDias(texto, DIAS_SEMANA.indexOf(diaDeLaSemana(texto)));
+}
+
 // Semana de la rutina en la que cae una fecha (1 = la semana en que empieza).
 // Las semanas van de lunes a domingo, aunque la rutina empiece a media semana.
 export function semanaDeRutina(fechaInicio, texto) {

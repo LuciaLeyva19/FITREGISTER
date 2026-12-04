@@ -96,23 +96,28 @@ async function verificarEjerciciosDisponibles(entrenadorId, dias) {
 
 // Convierte los días del body en una escritura anidada. Los días se ordenan de lunes a domingo
 // (sin importar cómo vengan); los ejercicios, en el orden de la lista.
+const ejerciciosDelDia = (dia) =>
+  dia.ejercicios.map((ej, j) => ({
+    ejercicioId: ej.ejercicioId,
+    orden: j + 1,
+    series: ej.series,
+    repeticiones: ej.repeticiones,
+    pesoObjetivoKg: ej.pesoObjetivoKg,
+    descansoSegundos: ej.descansoSegundos,
+    indicaciones: ej.indicaciones,
+  }));
+
+const datosDia = (dia) => ({
+  nombre: dia.nombre ?? nombreDia(dia.diaSemana),
+  orden: numeroDia(dia.diaSemana),
+});
+
 function crearDias(dias) {
   return {
     create: dias.map((dia) => ({
       diaSemana: dia.diaSemana,
-      nombre: dia.nombre ?? nombreDia(dia.diaSemana),
-      orden: numeroDia(dia.diaSemana),
-      ejercicios: {
-        create: dia.ejercicios.map((ej, j) => ({
-          ejercicioId: ej.ejercicioId,
-          orden: j + 1,
-          series: ej.series,
-          repeticiones: ej.repeticiones,
-          pesoObjetivoKg: ej.pesoObjetivoKg,
-          descansoSegundos: ej.descansoSegundos,
-          indicaciones: ej.indicaciones,
-        })),
-      },
+      ...datosDia(dia),
+      ejercicios: { create: ejerciciosDelDia(dia) },
     })),
   };
 }
@@ -181,23 +186,37 @@ async function obtenerRutinaPropia(entrenadorId, id) {
   return rutina;
 }
 
-// Reemplaza los datos y TODOS los días/ejercicios de la rutina.
-// Las sesiones y registros ya guardados no se pierden (sus referencias quedan en null)
+// Reemplaza los datos y los días/ejercicios de la rutina con los del body.
+// Los días se actualizan por diaSemana, así un día que sigue en la rutina conserva su id y las
+// sesiones ya registradas siguen apuntando a él. Solo se borran los días que el entrenador quitó;
+// esas sesiones no se pierden (guardan su propia copia del día y los ejercicios hechos).
 export async function editarRutina(usuarioId, id, datos) {
   const entrenadorId = await obtenerEntrenadorId(usuarioId);
   const actual = await obtenerRutinaPropia(entrenadorId, id);
   await verificarClienteVinculado(entrenadorId, actual.clienteId);
   await verificarEjerciciosDisponibles(entrenadorId, datos.dias);
+  const generales = datosGenerales(datos);
 
   const rutina = await prisma.$transaction(async (tx) => {
-    await tx.rutinaDia.deleteMany({ where: { rutinaId: id } });
-
-    return tx.rutina.update({
-      where: { id },
-      data: { ...datosGenerales(datos), dias: crearDias(datos.dias) },
-      include: incluirDetalle,
+    await tx.rutinaDia.deleteMany({
+      where: { rutinaId: id, diaSemana: { notIn: datos.dias.map((d) => d.diaSemana) } },
     });
-  });
+
+    for (const dia of datos.dias) {
+      await tx.rutinaDia.upsert({
+        where: { rutinaId_diaSemana: { rutinaId: id, diaSemana: dia.diaSemana } },
+        update: { ...datosDia(dia), ejercicios: { deleteMany: {}, create: ejerciciosDelDia(dia) } },
+        create: {
+          rutinaId: id,
+          diaSemana: dia.diaSemana,
+          ...datosDia(dia),
+          ejercicios: { create: ejerciciosDelDia(dia) },
+        },
+      });
+    }
+
+    return tx.rutina.update({ where: { id }, data: generales, include: incluirDetalle });
+  }, { timeout: 15000 }); // hasta 7 días: con Neon remoto los 5 s por defecto pueden no alcanzar
 
   return rutinaDetalle(rutina);
 }
