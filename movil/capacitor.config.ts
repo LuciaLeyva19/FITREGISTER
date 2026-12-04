@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'io.ionic.starter',
-  appName: 'movil',
+  appId: 'com.fitregister.com',
+  appName: 'Fitregister',
   webDir: 'www'
 };
 
