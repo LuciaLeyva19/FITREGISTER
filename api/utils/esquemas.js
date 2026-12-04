@@ -172,7 +172,18 @@ const fechasEnOrden = [
 ];
 
 export const crearRutinaSchema = camposRutina
-  .extend({ clienteId: idPositivo("clienteId") })
+  .extend({
+    clienteId: idPositivo("clienteId"),
+    // Opcional. La app lo genera una vez por rutina (p. ej. un UUID) y lo repite en cada
+    // reintento: si ya se creó una rutina con él, se regresa esa en lugar de crear otra.
+    operacionId: z
+      .string({ error: "operacionId debe ser texto" })
+      .trim()
+      .min(8, "operacionId debe tener al menos 8 caracteres")
+      .max(100, "operacionId debe tener máximo 100 caracteres")
+      .regex(/^[A-Za-z0-9_:.-]+$/, "operacionId solo admite letras, números y _ : . -")
+      .optional(),
+  })
   .refine(...fechasEnOrden);
 
 // Al editar no se puede cambiar de cliente; los días se reemplazan completos

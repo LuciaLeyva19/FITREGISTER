@@ -404,6 +404,11 @@ const rutinaResumen = {
     fechaInicio: { type: "string", format: "date" },
     fechaFin: { type: ["string", "null"], format: "date" },
     estado: { type: "string", enum: ["activa", "finalizada", "archivada"] },
+    operacionId: {
+      type: ["string", "null"],
+      description: "El que mandó la app al crearla (null si no mandó)",
+      example: "3f2b8c1e-7a4d-4e2b-9c11-5d0f6a8b2e47",
+    },
     cliente: {
       type: "object",
       properties: {
@@ -1105,7 +1110,14 @@ export const especificacion = {
         summary: "Asignar una rutina (con sus ejercicios) a un cliente (entrenador)",
         description:
           "El cliente debe estar vinculado. Si ya tenía una rutina activa, esa pasa a `finalizada` " +
-          "(su historial se conserva) y la nueva queda `activa`.",
+          "(su historial se conserva) y la nueva queda `activa`.\n\n" +
+          "**Reintentos sin duplicar (`operacionId`):** la app genera un identificador único por rutina " +
+          "(p. ej. `crypto.randomUUID()`), lo guarda junto a la rutina pendiente y lo manda igual en cada " +
+          "reintento. Si ya existe una rutina tuya con ese `operacionId` no se crea otra: se responde " +
+          "**200** con la rutina guardada (aunque después se haya finalizado o archivado). Si es nueva, " +
+          "**201**. Dos envíos simultáneos con el mismo `operacionId` también terminan en una sola rutina. " +
+          "Es opcional; sin él cada envío crea una rutina.\n\n" +
+          "Si la base tarda demasiado se responde **503** y no se guarda nada: se puede reintentar con el mismo `operacionId`.",
         security: conToken,
         requestBody: {
           required: true,
@@ -1114,10 +1126,21 @@ export const especificacion = {
               schema: {
                 type: "object",
                 required: ["clienteId", "nombre", "fechaInicio", "dias"],
-                properties: { clienteId: { type: "integer", minimum: 1 }, ...camposRutinaEntrada },
+                properties: {
+                  clienteId: { type: "integer", minimum: 1 },
+                  operacionId: {
+                    type: "string",
+                    minLength: 8,
+                    maxLength: 100,
+                    pattern: "^[A-Za-z0-9_:.-]+$",
+                    description: "Opcional. Identificador de la operación para reintentos seguros (UUID recomendado)",
+                  },
+                  ...camposRutinaEntrada,
+                },
               },
               example: {
                 clienteId: 3,
+                operacionId: "3f2b8c1e-7a4d-4e2b-9c11-5d0f6a8b2e47",
                 nombre: "Fuerza - Diciembre",
                 fechaInicio: "2026-12-01",
                 fechaFin: "2026-12-31",
@@ -1127,11 +1150,21 @@ export const especificacion = {
           },
         },
         responses: {
+          200: respuestaOk(
+            "Ya existía una rutina con ese operacionId (reintento): se regresa sin duplicar",
+            { type: "object", properties: { rutina: ref("RutinaDetalle") } }
+          ),
           201: respuestaOk("Rutina asignada", { type: "object", properties: { rutina: ref("RutinaDetalle") } }),
           400: respuestaError("Datos inválidos o ejercicios no disponibles", { mensaje: "Ejercicios no disponibles: 9" }),
           401: error401,
           403: error403Rol,
           404: respuestaError("El cliente no está vinculado contigo", { mensaje: "Cliente no encontrado" }),
+          409: respuestaError("El operacionId ya se usó para la rutina de otro cliente", {
+            mensaje: "Ese operacionId ya se usó para la rutina de otro cliente",
+          }),
+          503: respuestaError("La base tardó en responder; no se guardó nada", {
+            mensaje: "La base de datos tardó en responder; no se guardó nada, intenta de nuevo",
+          }),
         },
       },
     },

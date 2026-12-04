@@ -34,6 +34,14 @@ export function manejarErrores(err, req, res, next) {
     return res.status(409).json({ mensaje: "El registro ya existe" });
   }
 
-  console.error(err);
+  // Prisma: la base tardó demasiado en abrir o terminar una transacción (no se guardó nada)
+  if (err.code === "P2028") {
+    console.error(`[${req.method} ${req.originalUrl}] Transacción expirada:`, err.message);
+    return res
+      .status(503)
+      .json({ mensaje: "La base de datos tardó en responder; no se guardó nada, intenta de nuevo" });
+  }
+
+  console.error(`[${req.method} ${req.originalUrl}]`, err);
   res.status(500).json({ mensaje: "Error interno del servidor" });
 }

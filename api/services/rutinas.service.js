@@ -33,6 +33,7 @@ function rutinaResumen(rutina) {
     fechaInicio: aTexto(rutina.fechaInicio),
     fechaFin: aTexto(rutina.fechaFin),
     estado: rutina.estado,
+    operacionId: rutina.operacionId ?? null,
     cliente: {
       id: rutina.cliente.id,
       nombre: rutina.cliente.usuario.nombre,
@@ -134,33 +135,69 @@ function datosGenerales({ nombre, descripcion, fechaInicio, fechaFin }) {
   };
 }
 
+// Límites de las transacciones que escriben días y ejercicios. Los de Prisma por defecto
+// (2 s para abrirla y 5 s para terminarla) no alcanzan cuando Neon o Render despiertan.
+const OPCIONES_TRANSACCION = { maxWait: 10000, timeout: 20000 };
+
 // ─────────────── Entrenador ───────────────
+
+// Rutina ya creada con ese operacionId (aunque después se haya archivado o finalizado)
+async function buscarPorOperacion(entrenadorId, datos) {
+  if (!datos.operacionId) return null;
+
+  const rutina = await prisma.rutina.findUnique({
+    where: { entrenadorId_operacionId: { entrenadorId, operacionId: datos.operacionId } },
+    include: incluirDetalle,
+  });
+  if (rutina && rutina.clienteId !== datos.clienteId) {
+    throw new ErrorApi(409, "Ese operacionId ya se usó para la rutina de otro cliente");
+  }
+  return rutina;
+}
 
 // Asigna una rutina nueva a un cliente vinculado. Regla: un cliente tiene una sola rutina
 // activa; la anterior pasa a "finalizada" y su historial se conserva.
+// Con operacionId es idempotente: si la rutina ya existe se regresa con creada = false.
 export async function crearRutina(usuarioId, datos) {
   const entrenadorId = await obtenerEntrenadorId(usuarioId);
+
+  // Reintento de una creación que sí llegó a guardarse
+  const existente = await buscarPorOperacion(entrenadorId, datos);
+  if (existente) return { rutina: rutinaDetalle(existente), creada: false };
+
   await verificarClienteVinculado(entrenadorId, datos.clienteId);
   await verificarEjerciciosDisponibles(entrenadorId, datos.dias);
+  const generales = datosGenerales(datos);
 
-  const rutina = await prisma.$transaction(async (tx) => {
-    await tx.rutina.updateMany({
-      where: { clienteId: datos.clienteId, estado: "activa" },
-      data: { estado: "finalizada" },
-    });
+  try {
+    const rutina = await prisma.$transaction(async (tx) => {
+      await tx.rutina.updateMany({
+        where: { clienteId: datos.clienteId, estado: "activa" },
+        data: { estado: "finalizada" },
+      });
 
-    return tx.rutina.create({
-      data: {
-        ...datosGenerales(datos),
-        entrenadorId,
-        clienteId: datos.clienteId,
-        dias: crearDias(datos.dias),
-      },
-      include: incluirDetalle,
-    });
-  });
+      return tx.rutina.create({
+        data: {
+          ...generales,
+          entrenadorId,
+          clienteId: datos.clienteId,
+          operacionId: datos.operacionId ?? null,
+          dias: crearDias(datos.dias),
+        },
+        include: incluirDetalle,
+      });
+    }, OPCIONES_TRANSACCION);
 
-  return rutinaDetalle(rutina);
+    return { rutina: rutinaDetalle(rutina), creada: true };
+  } catch (err) {
+    // Dos envíos simultáneos con el mismo operacionId: el segundo choca con el índice único,
+    // su transacción se deshace completa y se regresa la rutina que guardó el primero.
+    if (err.code === "P2002" && datos.operacionId) {
+      const ganadora = await buscarPorOperacion(entrenadorId, datos);
+      if (ganadora) return { rutina: rutinaDetalle(ganadora), creada: false };
+    }
+    throw err;
+  }
 }
 
 export async function listarRutinas(usuarioId, { clienteId } = {}) {
@@ -216,7 +253,7 @@ export async function editarRutina(usuarioId, id, datos) {
     }
 
     return tx.rutina.update({ where: { id }, data: generales, include: incluirDetalle });
-  }, { timeout: 15000 }); // hasta 7 días: con Neon remoto los 5 s por defecto pueden no alcanzar
+  }, OPCIONES_TRANSACCION);
 
   return rutinaDetalle(rutina);
 }

@@ -9,8 +9,9 @@ import {
 } from "../services/rutinas.service.js";
 
 export async function crear(req, res) {
-  const rutina = await crearRutina(req.usuario.id, req.body);
-  res.status(201).json({ rutina });
+  const { rutina, creada } = await crearRutina(req.usuario.id, req.body);
+  // 201 = se creó ahora; 200 = ya existía con ese operacionId (reintento), no se duplicó
+  res.status(creada ? 201 : 200).json({ rutina });
 }
 
 export async function listar(req, res) {

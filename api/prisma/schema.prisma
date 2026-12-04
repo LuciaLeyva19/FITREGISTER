@@ -212,6 +212,8 @@ model Rutina {
   fechaInicio   DateTime     @map("fecha_inicio") @db.Date
   fechaFin      DateTime?    @map("fecha_fin") @db.Date
   estado        EstadoRutina @default(activa)
+  // Identificador que genera la app al crear (idempotencia): reintentar con el mismo no duplica
+  operacionId   String?      @map("operacion_id") @db.VarChar(100)
   creadoEn      DateTime     @default(now()) @map("creado_en")
   actualizadoEn DateTime     @updatedAt @map("actualizado_en")
 
@@ -221,6 +223,7 @@ model Rutina {
   dias       RutinaDia[]
   sesiones   Sesion[]
 
+  @@unique([entrenadorId, operacionId])
   @@index([clienteId, estado])
   @@index([entrenadorId])
   @@map("rutinas")
