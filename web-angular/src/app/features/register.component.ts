@@ -80,10 +80,25 @@ import { SessionService } from '../core/session.service';
               class="boton-entrar"
               type="submit"
               [disabled]="form.invalid || loading"
+              [attr.aria-busy]="loading"
             >
-              {{ loading ? 'Creando cuenta...' : 'Crear cuenta' }}
-            </button>
 
+              @if (loading) {
+
+                <span
+                  class="spinner-border spinner-border-sm me-2"
+                  aria-hidden="true"
+                ></span>
+
+                Creando cuenta...
+
+              } @else {
+
+                Crear cuenta
+
+              }
+
+            </button>
             <p role="status" aria-live="polite" class="error">
               {{ message }}
             </p>

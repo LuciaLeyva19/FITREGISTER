@@ -11,6 +11,7 @@ import { ClientesService } from '../clientes/services/clientes.service';
 import { ImagenesApiService } from './services/imagenes-api.service';
 import { EjerciciosApiService, DatosEjercicioApi } from './services/ejercicios-api.service';
 import { SincronizacionService } from '../core/sincronizacion.service';
+import { CargandoComponent } from '../shared/components/cargando/cargando.component';
 
 type ContenidoDia = {
   nombre: string;
@@ -20,7 +21,7 @@ type ContenidoDia = {
 @Component({
   selector: 'app-rutinas',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, CargandoComponent],
   templateUrl: './rutinas.component.html',
   styleUrls: ['./rutinas.component.css']
 })

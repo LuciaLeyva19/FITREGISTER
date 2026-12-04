@@ -6,6 +6,7 @@ import { Router } from '@angular/router';
 import { PlanesService } from '../rutinas/services/planes.service';
 import { PlanSemanal } from '../rutinas/models/plan.model';
 import { SincronizacionService } from '../core/sincronizacion.service';
+import { CargandoComponent } from '../shared/components/cargando/cargando.component';
 
 interface ClienteVista extends ClienteApi {
   nombreCompleto: string;
@@ -15,7 +16,7 @@ interface ClienteVista extends ClienteApi {
 @Component({
   selector: 'app-clientes',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, CargandoComponent],
   templateUrl: './clientes.component.html',
   styleUrls: ['./clientes.component.css']
 })

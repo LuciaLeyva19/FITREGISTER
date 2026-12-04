@@ -67,6 +67,8 @@ export interface PlanSemanal {
   fechaFin: string;
   dias: RutinaDia[];
 
+  estado?: 'activa' | 'finalizada' | 'archivada';
+
   creadoEn?: string;
   actualizadoEn?: string;
 }

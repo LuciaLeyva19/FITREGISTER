@@ -47,15 +47,9 @@
           (keydown)="manejarTeclaBuscador($event)" />
 
         @if (cargandoClientes) {
-
-        <small class="texto-secundario" role="status">
-          Consultando clientes...
-        </small>
-
+        <app-cargando mensaje="Consultando clientes..." [compacto]="true" />
         }
-
         @if (resultadosVisibles && busquedaCliente.trim()) {
-
         <ul id="resultados-clientes" class="resultados-clientes">
 
           @for (cliente of resultadosClientes; track cliente.id) {
@@ -128,6 +122,11 @@
       </div>
 
     </div>
+    <!-- CARGA DE PLANES -->
+
+    @if (cargandoPlanes) {
+    <app-cargando mensaje="Cargando planes semanales..." descripcion="Consultando las rutinas asignadas al cliente." />
+    }
 
     <!-- MENSAJES -->
     @if (aviso) {
@@ -174,6 +173,11 @@
         </div>
 
       </div>
+      <!-- CARGA DEL HISTORIAL -->
+
+      @if (cargandoHistorial) {
+      <app-cargando mensaje="Consultando entrenamientos..." [compacto]="true" />
+      }
 
       <!-- CALENDARIO SEMANAL -->
       <ul id="dias-seguimiento" class="dias-seguimiento" aria-label="Cumplimiento por día"

@@ -61,8 +61,24 @@ import { SessionService } from '../core/session.service';
               class="boton-entrar"
               type="submit"
               [disabled]="form.invalid || loading"
+              [attr.aria-busy]="loading"
             >
-              {{ loading ? 'Iniciando sesión...' : 'Iniciar sesión' }}
+
+              @if (loading) {
+
+                <span
+                  class="spinner-border spinner-border-sm me-2"
+                  aria-hidden="true"
+                ></span>
+
+                Iniciando sesión...
+
+              } @else {
+
+                Iniciar sesión
+
+              }
+
             </button>
 
            @if (message) {

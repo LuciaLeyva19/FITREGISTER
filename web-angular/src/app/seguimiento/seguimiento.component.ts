@@ -8,6 +8,7 @@ import { ClientesService } from '../clientes/services/clientes.service';
 import { SincronizacionService } from '../core/sincronizacion.service';
 import { SeguimientoService } from './services/seguimiento.service';
 import { SesionHistorialApi, TipoPlanApi, RegistroSerieApi } from './models/sesion-api.model';
+import { CargandoComponent } from '../shared/components/cargando/cargando.component';
 
 type EstadoSeguimiento =
   | 'completada'
@@ -45,10 +46,7 @@ interface EjercicioEntrenamiento {
 @Component({
   selector: 'app-seguimiento',
   standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule
-  ],
+  imports: [CommonModule,FormsModule, CargandoComponent],
   templateUrl: './seguimiento.component.html',
   styleUrls: ['./seguimiento.component.css']
 })

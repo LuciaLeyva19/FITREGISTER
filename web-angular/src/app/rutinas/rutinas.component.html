@@ -12,6 +12,14 @@
     </p>
   </header>
 
+  <!-- ESTADO DE CARGA -->
+
+  @if (cargando) {
+  <app-cargando mensaje="Cargando información..." descripcion="Consultando clientes, ejercicios y rutinas."
+    [compacto]="true" />
+
+  }
+
   <!-- BORRADOR -->
   @if (borradorDisponible) {
   <section class="tarjeta fit-borrador mb-3">
@@ -127,7 +135,7 @@
 
       <fieldset class="fit-fieldset">
         <legend class="fs-6 fw-bold mb-3">
-          Días de entrenamiento sugeridos 
+          Días de entrenamiento sugeridos
         </legend>
 
         <div id="dias-plan" class="d-flex flex-wrap gap-2">
@@ -394,11 +402,21 @@
       </button>
 
       <button type="submit" class="btn fit-btn-primary" [disabled]="guardando || cargando || sincronizandoDatos">
-        {{ guardando
-        ? 'Guardando...'
-        : planEnEdicion
+
+        @if (guardando) {
+
+        <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+
+        Guardando...
+
+        } @else {
+
+        {{ planEnEdicion
         ? 'Guardar cambios'
         : 'Guardar plan semanal' }}
+
+        }
+
       </button>
 
     </div>
@@ -423,9 +441,7 @@
 
             <!-- ESTADO DE SINCRONIZACIÓN -->
             @if (consultandoPendientes) {
-            <small class="d-block texto-secundario mt-1" role="status">
-              Consultando sincronización…
-            </small>
+            <app-cargando mensaje="Consultando sincronización..." [compacto]="true" />
             } @else if (errorSincronizacion) {
             <small class="d-block texto-secundario mt-1" role="status">
               No se pudo comprobar la sincronización
@@ -582,11 +598,15 @@
       </button>
 
       <button type="submit" class="btn fit-btn-primary" [disabled]="guardandoEjercicio">
-        {{ guardandoEjercicio
-        ? 'Guardando...'
-        : editandoEjercicioId
+        @if (guardandoEjercicio) {
+
+        <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+        Guardando...
+        } @else {
+        {{ editandoEjercicioId
         ? 'Guardar cambios'
         : 'Crear ejercicio' }}
+        }
       </button>
 
     </div>

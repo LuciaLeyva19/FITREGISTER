@@ -463,6 +463,7 @@ export class PlanesService {
     return {
       id: `api:${rutina.id}`,
       nombre: rutina.nombre,
+      estado: rutina.estado,
       fechaInicio: rutina.fechaInicio,
       fechaFin: rutina.fechaFin ?? '',
 
@@ -747,6 +748,48 @@ export class PlanesService {
     // Consultar los resúmenes de las rutinas.
     const resumenes = await this.rutinasApiService
       .listar(idCliente);
+
+    // Identificar las rutinas disponibles en el servidor.
+    const idsRemotos = new Set(
+      resumenes.map(rutina => `api:${rutina.id}`)
+    );
+
+    // Recuperar las versiones confirmadas anteriormente.
+    const registroConfirmado = await this.obtenerRegistro(
+      'servidorPlanes',
+      clienteId,
+      propietarioId
+    );
+
+    const pendientes = new Set(
+      await this.planesPendientes(clienteId)
+    );
+
+    // Retirar las copias de rutinas archivadas en otro dispositivo.
+    for (const plan of registroConfirmado?.planes ?? []) {
+
+      if (
+        !navigator.onLine ||
+        this.sincronizando ||
+        this.sessionService.getEntrenadorId() !== propietarioId
+      ) {
+        return;
+      }
+
+      if (
+        /^api:[1-9]\d*$/.test(plan.id) &&
+        !idsRemotos.has(plan.id) &&
+        !pendientes.has(plan.id)
+      ) {
+
+        await this.archivarRutinaRemota(
+          clienteId,
+          plan.id
+        );
+
+      }
+
+    }
 
     for (const resumen of resumenes) {
 
@@ -1545,6 +1588,37 @@ export class PlanesService {
       JSON.stringify(normalizar(local)) ===
       JSON.stringify(normalizar(recibido))
     );
+  }
+
+  // Consultar las rutinas confirmadas por el servidor.
+  async listarConfirmados(
+    clienteId: string
+  ): Promise<PlanSemanal[]> {
+
+    const propietarioId = this.obtenerPropietarioId();
+
+    const registro = await this.obtenerRegistro(
+      'servidorPlanes',
+      clienteId,
+      propietarioId
+    );
+
+    if (
+      this.obtenerPropietarioId() !== propietarioId
+    ) {
+      throw new Error(
+        'La sesión del entrenador ha cambiado.'
+      );
+    }
+
+    const planes = (registro?.planes ?? []).filter(
+      plan =>
+        /^api:[1-9]\d*$/.test(plan.id) &&
+        plan.estado !== 'archivada'
+    );
+
+    return structuredClone(planes);
+
   }
 
   async planesPendientes(

@@ -163,11 +163,7 @@
   <!-- CARGA DE CLIENTES -->
 
   @if (cargandoClientes) {
-
-  <p class="texto-secundario" role="status">
-    Cargando clientes...
-  </p>
-
+  <app-cargando mensaje="Cargando clientes..." descripcion="Consultando tus clientes vinculados." />
   }
 
   <!-- TARJETAS DE CLIENTES -->
@@ -315,15 +311,10 @@
   <!-- ESTADO DE CARGA -->
 
   @if (cargandoPerfil) {
-
-  <p class="texto-secundario" role="status">
-    Consultando perfil...
-  </p>
-
+  <app-cargando mensaje="Cargando perfil..." descripcion="Consultando la información del cliente." />
   }
 
   <!-- MENSAJES -->
-
   @if (avisoPerfil) {
 
   <div class="fit-aviso mb-3" role="status">
@@ -567,11 +558,7 @@
   }
 
   @if (cargandoRutinas) {
-
-  <p class="texto-secundario" role="status">
-    Consultando rutinas...
-  </p>
-
+  <app-cargando mensaje="Cargando rutinas..." descripcion="Consultando los planes asignados al cliente." />
   } @else {
 
   <div class="d-grid gap-3">
@@ -736,7 +723,8 @@
       Cancelar
     </button>
 
-    <button type="button" class="btn fit-btn-danger" (click)="confirmarEliminar()" [disabled]="procesandoEliminacion || !conectado">
+    <button type="button" class="btn fit-btn-danger" (click)="confirmarEliminar()"
+      [disabled]="procesandoEliminacion || !conectado">
       {{ procesandoEliminacion
       ? 'Desvinculando...'
       : 'Desvincular cliente' }}
