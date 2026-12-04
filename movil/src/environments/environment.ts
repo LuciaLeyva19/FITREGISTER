@@ -4,7 +4,8 @@
 
 export const environment = {
   production: false,
-  apiUrl: 'http://localhost:4000/api/v1',
+  // API remota en Render. Para probar contra la API local usa: 'http://localhost:4000/api/v1'
+  apiUrl: 'https://fitregister-emau.onrender.com/api/v1',
   usarMock: false,
 };
 

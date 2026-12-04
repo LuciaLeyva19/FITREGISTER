@@ -1,5 +1,5 @@
-import { HttpClient } from '@angular/common/http'; // <-- Movido arriba
-import type { OnInit} from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import type { OnInit } from '@angular/core';
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar } from '@ionic/angular';
@@ -7,7 +7,7 @@ import { addIcons } from 'ionicons';
 import { barbellOutline, checkmarkOutline } from 'ionicons/icons';
 
 import { environment } from '../../../environments/environment';
-import type { Rutina, DiaRutina } from '../../core/models/app.models'; // <-- Movido arriba
+import type { Rutina, DiaRutina } from '../../core/models/app.models';
 import { FrHeroComponent } from '../../shared/fr-hero';
 
 @Component({
@@ -42,6 +42,7 @@ import { FrHeroComponent } from '../../shared/fr-hero';
       <ion-card class="fr-glow">
         <ion-card-header>
           <ion-card-subtitle>Próxima sesión</ion-card-subtitle>
+          <!-- Si el día de hoy está en la rutina, muestra su nombre, si no, el primer día -->
           <ion-card-title>{{ proxima()!.nombre }}: {{ proxima()!.enfoque }}</ion-card-title>
         </ion-card-header>
         <ion-card-content>
@@ -67,13 +68,12 @@ export class InicioPage implements OnInit {
     addIcons({ checkmarkOutline, barbellOutline });
   }
 
-  // Agregamos : void
   ngOnInit(): void {
+    // Hacemos las dos peticiones al mismo tiempo (paralelo)
     this.cargarPerfil();
     this.cargarRutina();
   }
 
-  // Agregamos : void
   cargarPerfil(): void {
     this.http.get<{ usuario: any }>(`${this.baseUrl}/auth/perfil`).subscribe({
       next: (data) => this.perfil.set(data.usuario),
@@ -81,13 +81,21 @@ export class InicioPage implements OnInit {
     });
   }
 
-  // Agregamos : void
   cargarRutina(): void {
     this.http.get<{ rutina: Rutina }>(`${this.baseUrl}/rutinas/activa`).subscribe({
       next: (data) => {
         const r = data.rutina;
         if (r && r.dias && r.dias.length > 0) {
-          this.proxima.set(r.dias[0]); 
+          // 1. Obtenemos el día de hoy en español (ej. "lunes")
+          const diasSemana = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
+          const hoy = diasSemana[new Date().getDay()];
+          
+          // 2. Buscamos si hoy toca entrenar
+          const diaDeHoy = r.dias.find(d => d.diaSemana === hoy);
+          
+          // 3. Si hoy toca, mostramos ese día. Si es descanso, mostramos el primero de la lista
+          this.proxima.set(diaDeHoy || r.dias[0]); 
+          
           this.totalEjercicios.set(r.dias.flatMap(d => d.ejercicios).length);
         }
       },

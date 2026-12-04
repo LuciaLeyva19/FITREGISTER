@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import type { OnInit} from '@angular/core';
+import type { OnInit } from '@angular/core';
 import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { IonButton, IonCard, IonCardContent, IonContent, IonHeader, IonItem, IonLabel, IonList, IonTitle, IonToolbar } from '@ionic/angular';
@@ -36,10 +36,12 @@ import { FrHeroComponent } from '../../shared/fr-hero';
             <ion-label><p>Entrenador</p><h3>{{ perfil()!.entrenador || 'Sin asignar' }}</h3></ion-label>
           </ion-item>
           <ion-item>
-            <ion-label><p>Objetivo</p><h3>{{ perfil()!.objetivo || 'No definido' }}</h3></ion-label>
+            <!-- CAMBIO AQUÍ: Leemos dentro de cuestionario -->
+            <ion-label><p>Objetivo</p><h3>{{ perfil()!.cuestionario?.objetivo || 'No definido' }}</h3></ion-label>
           </ion-item>
           <ion-item lines="none">
-            <ion-label><p>Experiencia</p><h3>{{ perfil()!.experiencia || 'No definida' }}</h3></ion-label>
+            <!-- CAMBIO AQUÍ: Leemos dentro de cuestionario -->
+            <ion-label><p>Experiencia</p><h3>{{ perfil()!.cuestionario?.experiencia || 'No definida' }}</h3></ion-label>
           </ion-item>
         </ion-list>
       </ion-card>
@@ -56,27 +58,26 @@ export class PerfilPage implements OnInit {
   private router = inject(Router);
   private baseUrl = environment.apiUrl;
 
-  perfil = signal<any>(null); // Cambia 'any' por tu modelo Perfil si lo tienes
+  perfil = signal<any>(null);
 
-  // Calculamos las iniciales dinámicamente
   get iniciales(): string {
     const p = this.perfil();
     if (!p || !p.nombre) return '?';
     return (p.nombre[0] + (p.apellidos ? p.apellidos[0] : '')).toUpperCase();
   }
 
-  ngOnInit() : void {
+  ngOnInit(): void {
     this.cargarPerfil();
   }
 
-  cargarPerfil() : void {
+  cargarPerfil(): void {
     this.http.get<{ usuario: any }>(`${this.baseUrl}/auth/perfil`).subscribe({
       next: (data) => this.perfil.set(data.usuario),
       error: (err) => console.error('Error al cargar perfil:', err)
     });
   }
 
-  async salir() : Promise<void> {
+  async salir(): Promise<void> {
     await this.auth.logout();
     await this.router.navigateByUrl('/login', { replaceUrl: true });
   }

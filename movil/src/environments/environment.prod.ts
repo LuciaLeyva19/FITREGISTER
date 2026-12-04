@@ -1,5 +1,5 @@
 export const environment = {
   production: true,
-  apiUrl: 'http://localhost:3000/api/v1',
-  usarMock: true,
+  apiUrl: 'https://fitregister-emau.onrender.com/api/v1',
+  usarMock: false,
 };
