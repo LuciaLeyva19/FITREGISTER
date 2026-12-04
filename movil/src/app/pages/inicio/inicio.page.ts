@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import type { OnInit } from '@angular/core';
 import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar } from '@ionic/angular';
 import { addIcons } from 'ionicons';
@@ -8,6 +9,7 @@ import { barbellOutline, checkmarkOutline } from 'ionicons/icons';
 
 import { environment } from '../../../environments/environment';
 import type { Rutina, DiaRutina } from '../../core/models/app.models';
+import { AvisoRutinaService } from '../../core/services/aviso-rutina.service';
 import { FrHeroComponent } from '../../shared/fr-hero';
 
 @Component({
@@ -19,7 +21,6 @@ import { FrHeroComponent } from '../../shared/fr-hero';
     <ion-toolbar><ion-title><span class="fr-logo">FIT<b>REGISTER</b></span></ion-title></ion-toolbar>
   </ion-header>
   <ion-content class="ion-padding">
-    <span class="fr-pill">Conectado a la API</span>
     
     <app-fr-hero titulo="Tu" acento="entrenamiento" [texto]="'Hola, ' + (perfil()?.nombre || 'Cargando...') + '. Consulta tu rutina y registra tus series.'"></app-fr-hero>
 
@@ -66,11 +67,19 @@ export class InicioPage implements OnInit {
 
   constructor() {
     addIcons({ checkmarkOutline, barbellOutline });
+
+    // Si llega una rutina nueva mientras esta pestaña está abierta, se recarga sola
+    inject(AvisoRutinaService).rutinaNueva$
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.cargarRutina());
   }
 
   ngOnInit(): void {
-    // Hacemos las dos peticiones al mismo tiempo (paralelo)
     this.cargarPerfil();
+  }
+
+  // Ionic deja las pestañas vivas (ngOnInit corre una sola vez): la rutina se recarga cada vez que se entra
+  ionViewWillEnter(): void {
     this.cargarRutina();
   }
 
@@ -97,6 +106,9 @@ export class InicioPage implements OnInit {
           this.proxima.set(diaDeHoy || r.dias[0]); 
           
           this.totalEjercicios.set(r.dias.flatMap(d => d.ejercicios).length);
+        } else {
+          this.proxima.set(null);
+          this.totalEjercicios.set(0);
         }
       },
       error: (err) => console.error('Error rutina:', err)

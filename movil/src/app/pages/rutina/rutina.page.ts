@@ -1,11 +1,12 @@
 import { HttpClient } from '@angular/common/http'; // <-- Movido arriba
-import type { OnInit} from '@angular/core';
 import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonContent, IonHeader, IonTitle, IonToolbar } from '@ionic/angular';
 
 import { environment } from '../../../environments/environment';
 import type { Rutina } from '../../core/models/app.models'; // <-- Movido arriba
+import { AvisoRutinaService } from '../../core/services/aviso-rutina.service';
 import { FrHeroComponent } from '../../shared/fr-hero';
 
 @Component({
@@ -18,7 +19,7 @@ import { FrHeroComponent } from '../../shared/fr-hero';
   </ion-header>
   <ion-content class="ion-padding">
     <app-fr-hero titulo="Mi" acento="rutina"
-      [texto]="rutina() ? rutina()!.nombre + ', asignada por ' + rutina()!.entrenador : 'Cargando plan...'"></app-fr-hero>
+      [texto]="textoHero()"></app-fr-hero>
     
     @if (rutina()) {
       @for (d of rutina()!.dias; track d.id) {
@@ -35,18 +36,30 @@ import { FrHeroComponent } from '../../shared/fr-hero';
     }
   </ion-content>`,
 })
-export class RutinaPage implements OnInit {
+export class RutinaPage {
   private http = inject(HttpClient);
   private baseUrl = environment.apiUrl;
 
   rutina = signal<Rutina | null>(null);
 
-  // Agregamos : void
-  ngOnInit(): void {
+  constructor() {
+    // Si llega una rutina nueva mientras esta pestaña está abierta, se recarga sola
+    inject(AvisoRutinaService).rutinaNueva$
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.cargarRutina());
+  }
+
+  // Ionic deja las pestañas vivas (ngOnInit corre una sola vez): se recarga cada vez que se entra
+  ionViewWillEnter(): void {
     this.cargarRutina();
   }
 
-  // Agregamos : void
+  textoHero(): string {
+    const r = this.rutina();
+    if (!r) return 'Cargando plan...';
+    return r.entrenador ? `${r.nombre}, asignada por ${r.entrenador}` : r.nombre;
+  }
+
   cargarRutina(): void {
     this.http.get<{ rutina: Rutina }>(`${this.baseUrl}/rutinas/activa`).subscribe({
       next: (data) => this.rutina.set(data.rutina),
