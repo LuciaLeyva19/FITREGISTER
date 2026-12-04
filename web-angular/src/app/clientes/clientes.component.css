@@ -431,3 +431,159 @@
     padding: 3px 5px;
   }
 }
+
+
+/* ==========================================
+   DETALLES DE LAS RUTINAS
+   ========================================== */
+
+dialog.fit-dialogo .fit-detalles-rutina {
+  padding: 0;
+  margin: 16px 0;
+  border: none;
+  background: transparent;
+}
+
+/* Botón desplegable */
+
+dialog.fit-dialogo .fit-resumen-rutina {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border: 1px solid #28534f;
+  border-radius: 10px;
+  background: #133036;
+  color: #20cbb1;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+dialog.fit-dialogo .fit-resumen-rutina::-webkit-details-marker {
+  display: none;
+}
+
+dialog.fit-dialogo .fit-resumen-rutina::marker {
+  content: '';
+}
+
+dialog.fit-dialogo .fit-resumen-rutina::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+dialog.fit-dialogo .fit-detalles-rutina[open] .fit-resumen-rutina::after {
+  transform: rotate(225deg);
+}
+
+/* Separación entre las sesiones */
+
+dialog.fit-dialogo .fit-contenido-rutina {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+/* Tarjeta del día */
+
+dialog.fit-dialogo .fit-dia-rutina {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid #2c3b48;
+  border-radius: 10px;
+  background: #111923;
+}
+
+dialog.fit-dialogo .fit-cabecera-dia {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #2c3b48;
+}
+
+dialog.fit-dialogo .fit-titulo-dia {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+dialog.fit-dialogo .fit-titulo-dia h4 {
+  margin: 0;
+  color: #eef3f8;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+dialog.fit-dialogo .fit-etiqueta-dia {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: #193c3b;
+  color: #20cbb1;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Ejercicios */
+
+dialog.fit-dialogo .fit-lista-ejercicios {
+  display: grid;
+}
+
+dialog.fit-dialogo .fit-ejercicio-rutina {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #2c3b48;
+}
+
+dialog.fit-dialogo .fit-ejercicio-rutina:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+dialog.fit-dialogo .fit-numero-ejercicio {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: #253441;
+  color: #c1d1df;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+dialog.fit-dialogo .fit-info-ejercicio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+dialog.fit-dialogo .fit-info-ejercicio strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+dialog.fit-dialogo .fit-info-ejercicio small {
+  display: block;
+  font-size: 12px;
+}

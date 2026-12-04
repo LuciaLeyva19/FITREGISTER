@@ -1,20 +1,11 @@
-
-import {
-  Component,
-  ElementRef,
-  OnInit,
-  ViewChild,
-  inject
-} from '@angular/core';
-
+import { Component, ElementRef, OnInit, ViewChild, inject, HostListener, effect } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-
-import {
-  ClienteApi,
-  DetalleCliente,
-  ClientesService
-} from './services/clientes.service';
+import { ClienteApi, DetalleCliente, ClientesService } from './services/clientes.service';
+import { Router } from '@angular/router';
+import { PlanesService } from '../rutinas/services/planes.service';
+import { PlanSemanal } from '../rutinas/models/plan.model';
+import { SincronizacionService } from '../core/sincronizacion.service';
 
 interface ClienteVista extends ClienteApi {
   nombreCompleto: string;
@@ -31,6 +22,9 @@ interface ClienteVista extends ClienteApi {
 export class ClientesComponent implements OnInit {
 
   private readonly clientesService = inject(ClientesService);
+  private readonly router = inject(Router);
+  private readonly planesService = inject(PlanesService);
+  private readonly sincronizacionService = inject(SincronizacionService);
 
   @ViewChild('dialogPerfil')
   dialogPerfil!: ElementRef<HTMLDialogElement>;
@@ -38,10 +32,14 @@ export class ClientesComponent implements OnInit {
   @ViewChild('dialogConfirmar')
   dialogConfirmar!: ElementRef<HTMLDialogElement>;
 
+  @ViewChild('dialogRutinas')
+  dialogRutinas!: ElementRef<HTMLDialogElement>;
+
   vinculados: ClienteVista[] = [];
 
   busqueda = '';
   aviso = '';
+  conectado = navigator.onLine;
 
   cargandoClientes = false;
   cargandoPerfil = false;
@@ -58,8 +56,92 @@ export class ClientesComponent implements OnInit {
 
   pendienteEliminar: ClienteVista | null = null;
 
+  clienteRutinas: ClienteVista | null = null;
+  rutinasCliente: PlanSemanal[] = [];
+
+  cargandoRutinas = false;
+  archivandoRutina = false;
+
+  avisoRutinas = '';
+  rutinasPendientesIds = new Set<string>();
+  errorEstadoRutinas = false;
+
+  constructor() {
+
+    effect(() => {
+
+      this.planesService.actualizacion();
+      const sincronizando =
+        this.sincronizacionService.sincronizando();
+
+      if (sincronizando) return;
+
+      queueMicrotask(() => {
+
+        if (
+          this.clienteRutinas &&
+          !this.cargandoRutinas &&
+          !this.archivandoRutina
+        ) {
+          void this.actualizarRutinasLocales();
+        }
+
+      });
+
+    });
+
+  }
+
   ngOnInit(): void {
     void this.cargarClientes();
+  }
+
+  // Detectar cuando se recupera la conexión.
+  @HostListener('window:online')
+  async alRecuperarConexion(): Promise<void> {
+
+    this.conectado = true;
+
+    try {
+
+      await this.sincronizacionService.sincronizar();
+
+      if (this.clienteRutinas && !this.archivandoRutina) {
+        await this.actualizarRutinasLocales();
+      }
+
+    } catch (error) {
+
+      console.error(
+        'No se pudo completar la sincronización:',
+        error
+      );
+
+    }
+
+    if (
+      !this.cargandoClientes &&
+      !this.procesandoInvitacion &&
+      !this.procesandoEliminacion
+    ) {
+      await this.cargarClientes();
+    }
+
+  }
+
+  // Detectar cuando se pierde la conexión.
+  @HostListener('window:offline')
+  alPerderConexion(): void {
+    this.conectado = false;
+  }
+
+  // Abrir las rutinas del cliente seleccionado.
+  irARutinas(cliente: ClienteVista): void {
+    void this.router.navigate(['/rutinas'], {
+      queryParams: {
+        cliente: cliente.id
+      }
+    });
   }
 
   // Convierte texto para buscar sin distinguir acentos.
@@ -143,6 +225,12 @@ export class ClientesComponent implements OnInit {
 
   // Obtiene el código real del entrenador.
   async obtenerCodigo(): Promise<void> {
+    if (
+      this.procesandoInvitacion ||
+      !this.requiereConexion()
+    ) {
+      return;
+    }
     this.procesandoInvitacion = true;
     this.aviso = '';
 
@@ -163,6 +251,12 @@ export class ClientesComponent implements OnInit {
 
   // Genera un código nuevo desde la API.
   async regenerarCodigo(): Promise<void> {
+    if (
+      this.procesandoInvitacion ||
+      !this.requiereConexion()
+    ) {
+      return;
+    }
     this.procesandoInvitacion = true;
     this.aviso = '';
 
@@ -185,6 +279,12 @@ export class ClientesComponent implements OnInit {
 
   // Vincula a un cliente que ya tiene cuenta.
   async vincularPorCorreo(): Promise<void> {
+    if (
+      this.procesandoInvitacion ||
+      !this.requiereConexion()
+    ) {
+      return;
+    }
     const correo = this.correoInvitacion
       .trim()
       .toLowerCase();
@@ -233,7 +333,27 @@ export class ClientesComponent implements OnInit {
         await this.clientesService.obtenerDetalle(cliente.id);
 
       if (this.clienteActivo?.id === cliente.id) {
+
         this.perfilActivo = perfil;
+
+        if (perfil.desdeCache) {
+
+          this.avisoPerfil =
+            'Estás consultando información guardada anteriormente.';
+
+          if (perfil.actualizadoEnCache) {
+
+            const fecha = new Date(
+              perfil.actualizadoEnCache
+            ).toLocaleString('es-MX');
+
+            this.avisoPerfil +=
+              ` Última actualización: ${fecha}.`;
+
+          }
+
+        }
+
       }
 
     } catch (error: unknown) {
@@ -260,6 +380,14 @@ export class ClientesComponent implements OnInit {
 
   // Abre la confirmación antes de desvincular.
   pedirEliminar(cliente: ClienteVista): void {
+
+    if (
+      this.procesandoEliminacion ||
+      !this.requiereConexion()
+    ) {
+      return;
+    }
+
     this.pendienteEliminar = cliente;
     this.dialogConfirmar.nativeElement.showModal();
   }
@@ -292,6 +420,15 @@ export class ClientesComponent implements OnInit {
       return;
     }
 
+    if (!navigator.onLine) {
+      this.cancelarEliminar();
+
+      this.aviso =
+        'Necesitas conexión a internet para desvincular al cliente.';
+
+      return;
+    }
+
     this.procesandoEliminacion = true;
     this.aviso = '';
 
@@ -317,6 +454,242 @@ export class ClientesComponent implements OnInit {
     }
   }
 
+  async abrirRutinas(cliente: ClienteVista): Promise<void> {
+    if (this.cargandoRutinas || this.archivandoRutina) {
+      return;
+    }
+
+    this.clienteRutinas = cliente;
+    this.rutinasCliente = [];
+    this.rutinasPendientesIds = new Set();
+    this.errorEstadoRutinas = false;
+    this.avisoRutinas = '';
+
+    this.dialogRutinas.nativeElement.showModal();
+
+    await this.cargarRutinasCliente();
+  }
+
+  private async cargarRutinasCliente(): Promise<void> {
+
+    const clienteId = this.clienteRutinas?.id;
+
+    if (clienteId === undefined) return;
+
+    this.cargandoRutinas = true;
+    this.errorEstadoRutinas = false;
+    this.avisoRutinas = '';
+
+    try {
+
+      if (navigator.onLine) {
+        try {
+          await this.planesService.consultarRutinasRemotas(
+            String(clienteId)
+          );
+        } catch (error) {
+          console.error(error);
+
+          this.avisoRutinas =
+            'No se pudieron actualizar las rutinas. ' +
+            'Se mostrarán las disponibles en este dispositivo.';
+        }
+      }
+
+      const planes = await this.planesService.listar(
+        String(clienteId)
+      );
+
+      this.rutinasCliente = planes;
+
+      try {
+        const pendientes =
+          await this.planesService.planesPendientes(
+            String(clienteId)
+          );
+
+        this.rutinasPendientesIds = new Set(pendientes);
+
+      } catch (error) {
+        console.error(error);
+        this.errorEstadoRutinas = true;
+      }
+
+    } catch (error) {
+      this.avisoRutinas = this.obtenerMensajeError(
+        error,
+        'No se pudieron consultar las rutinas del cliente.'
+      );
+
+    } finally {
+      this.cargandoRutinas = false;
+    }
+  }
+
+  private async actualizarRutinasLocales(): Promise<void> {
+
+    const clienteId = this.clienteRutinas?.id;
+
+    if (clienteId === undefined) return;
+
+    try {
+
+      const planes = await this.planesService.listar(
+        String(clienteId)
+      );
+
+      const pendientes =
+        await this.planesService.planesPendientes(
+          String(clienteId)
+        );
+
+      if (this.clienteRutinas?.id !== clienteId) {
+        return;
+      }
+
+      this.rutinasCliente = planes;
+
+      this.rutinasPendientesIds = new Set(pendientes);
+
+      this.errorEstadoRutinas = false;
+
+    } catch (error) {
+
+      console.error(
+        'No se pudo actualizar el estado de las rutinas:',
+        error
+      );
+
+      if (this.clienteRutinas?.id === clienteId) {
+        this.errorEstadoRutinas = true;
+      }
+
+    }
+
+  }
+
+  cerrarRutinas(): void {
+
+    if (this.cargandoRutinas || this.archivandoRutina) {
+      return;
+    }
+
+    this.dialogRutinas.nativeElement.close();
+
+    this.clienteRutinas = null;
+    this.rutinasCliente = [];
+    this.rutinasPendientesIds = new Set();
+    this.errorEstadoRutinas = false;
+    this.avisoRutinas = '';
+  }
+
+  abrirRutinaEnEditor(plan: PlanSemanal): void {
+
+    const clienteId = this.clienteRutinas?.id;
+
+    if (
+      clienteId === undefined ||
+      this.cargandoRutinas ||
+      this.archivandoRutina
+    ) {
+      return;
+    }
+
+    this.cerrarRutinas();
+
+    void this.router.navigate(['/rutinas'], {
+      queryParams: {
+        cliente: clienteId,
+        plan: plan.id
+      }
+    });
+  }
+
+  async archivarRutinaCliente(
+    plan: PlanSemanal
+  ): Promise<void> {
+
+    const clienteId = this.clienteRutinas?.id;
+
+    if (
+      clienteId === undefined ||
+      this.archivandoRutina ||
+      this.cargandoRutinas
+    ) {
+      return;
+    }
+
+    const confirmado = confirm(
+      `¿Quieres archivar «${plan.nombre}»? ` +
+      'El historial de entrenamiento se conservará.'
+    );
+
+    if (!confirmado) return;
+
+    this.archivandoRutina = true;
+    this.avisoRutinas = '';
+
+    try {
+
+      if (navigator.onLine) {
+        await this.sincronizacionService.sincronizar();
+      }
+
+      const planId = await this.planesService.resolverIdPlan(
+        String(clienteId),
+        plan.id
+      );
+
+      await this.planesService.eliminar(
+        String(clienteId),
+        planId
+      );
+
+      if (navigator.onLine) {
+        try {
+          await this.sincronizacionService.sincronizar();
+        } catch (error) {
+          console.error(error);
+        }
+      }
+
+      await this.cargarRutinasCliente();
+
+      const avisoAnterior = this.avisoRutinas;
+
+      this.avisoRutinas =
+        'Rutina retirada de la lista. ' +
+        'Los cambios pendientes se sincronizarán automáticamente.';
+
+      if (avisoAnterior) {
+        this.avisoRutinas += ' ' + avisoAnterior;
+      }
+
+    } catch (error) {
+
+      this.avisoRutinas = this.obtenerMensajeError(
+        error,
+        'No se pudo completar el archivado de la rutina.'
+      );
+
+    } finally {
+      this.archivandoRutina = false;
+    }
+  }
+
+  // Comprobar si la operación requiere internet.
+  private requiereConexion(): boolean {
+
+    if (navigator.onLine) {
+      return true;
+    }
+
+    this.aviso =
+      'Necesitas conexión a internet para realizar esta acción.';
+
+    return false;
+  }
+
   // Interpreta los errores enviados por Express.
   private obtenerMensajeError(
     error: unknown,
@@ -324,8 +697,10 @@ export class ClientesComponent implements OnInit {
   ): string {
 
     if (error instanceof HttpErrorResponse) {
-      if (error.status === 0) {
-        return 'No se pudo conectar con la API. Revisa que esté encendida.';
+      if (error.status === 0 || error.status === 504) {
+        return navigator.onLine
+          ? 'No se pudo conectar con el servidor. Inténtalo nuevamente.'
+          : 'No tienes conexión a internet.';
       }
 
       if (error.status === 401) {
@@ -341,6 +716,18 @@ export class ClientesComponent implements OnInit {
       if (typeof mensaje === 'string' && mensaje.trim()) {
         return mensaje;
       }
+    }
+
+    if (error instanceof Error) {
+
+      if (
+        error.message.startsWith(
+          'Este perfil aún no está disponible sin conexión.'
+        )
+      ) {
+        return error.message;
+      }
+
     }
 
     return predeterminado;
