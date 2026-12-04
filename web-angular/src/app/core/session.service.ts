@@ -2,10 +2,10 @@
  * Servicio encargado de gestionar el registro, inicio y cierre
  * de sesión de los entrenadores de FITREGISTER.
  */
-
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { environment } from '../../environments/environment';
 
 // Estructura de los datos del usuario.
 interface Usuario {
@@ -40,11 +40,12 @@ export class SessionService {
   // Inyección de HttpClient para realizar solicitudes a la API.
   private readonly http = inject(HttpClient);
 
-  private readonly apiUrl = 'http://localhost:4000/api/v1';
+  private readonly apiUrl = environment.apiUrl;
 
   // Claves para almacenar los datos de la sesión en el navegador.
   private readonly tokenKey = 'fitregister-token';
   private readonly userKey = 'fitregister-usuario';
+  
 
   // Señales que mantienen actualizado el estado de la sesión.
   readonly active = signal(

@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { environment } from '../../../environments/environment';
 
 export interface EjercicioApi {
   id: number;
@@ -34,9 +35,7 @@ interface RespuestaEjercicio {
 export class EjerciciosApiService {
 
   private readonly http = inject(HttpClient);
-
-  private readonly apiUrl =
-    'http://localhost:4000/api/v1/ejercicios';
+  private readonly apiUrl = `${environment.apiUrl}/ejercicios`;
 
   // Consultar los ejercicios disponibles.
   async listar(): Promise<EjercicioApi[]> {

@@ -1,9 +1,10 @@
 import { Injectable, inject } from '@angular/core';
-import {HttpClient, HttpParams,HttpErrorResponse} from '@angular/common/http';
+import { HttpClient, HttpParams, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SessionService } from '../../core/session.service';
 import { ClientesService } from '../../clientes/services/clientes.service';
-import {RespuestaSesiones} from '../models/sesion-api.model';
+import { RespuestaSesiones } from '../models/sesion-api.model';
+import { environment } from '../../../environments/environment';
 
 interface CacheHistorial {
     clave: string;
@@ -24,8 +25,7 @@ export class SeguimientoService {
     private readonly sessionService = inject(SessionService);
     private readonly clientesService = inject(ClientesService);
 
-    private readonly apiUrl =
-        'http://localhost:4000/api/v1';
+    private readonly apiUrl = environment.apiUrl;
 
     private readonly nombreBD =
         'fitregister-seguimiento';

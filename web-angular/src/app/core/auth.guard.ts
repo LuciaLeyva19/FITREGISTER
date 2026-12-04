@@ -1,8 +1,8 @@
-
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { environment } from '../../environments/environment';
 
 import { SessionService } from './session.service';
 
@@ -44,7 +44,7 @@ export const authGuard: CanActivateFn = async () => {
   try {
     const respuesta = await firstValueFrom(
       http.get<RespuestaPerfil>(
-        'http://localhost:4000/api/v1/auth/perfil'
+        `${environment.apiUrl}/auth/perfil`
       )
     );
 

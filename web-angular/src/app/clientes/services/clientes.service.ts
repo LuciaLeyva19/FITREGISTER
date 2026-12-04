@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SessionService } from '../../core/session.service';
+import { environment } from '../../../environments/environment';
 
 export interface ClienteApi {
   id: number;
@@ -73,8 +74,7 @@ export class ClientesService {
   private readonly almacen = 'clientes';
   private readonly almacenPerfiles = 'perfiles';
 
-  private readonly apiUrl =
-    'http://localhost:4000/api/v1';
+  private readonly apiUrl = environment.apiUrl;
 
   // Abrir la base de datos local de clientes.
   private abrirBD(): Promise<IDBDatabase> {

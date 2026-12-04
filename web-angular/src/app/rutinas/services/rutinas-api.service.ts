@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { environment } from '../../../environments/environment';
 
 import {
   CrearRutinaApi,
@@ -18,8 +19,7 @@ export class RutinasApiService {
 
   private readonly http = inject(HttpClient);
 
-  private readonly apiUrl =
-    'http://localhost:4000/api/v1/rutinas';
+  private readonly apiUrl = `${environment.apiUrl}/rutinas`;
 
   // Consultar las rutinas del entrenador.
   async listar(clienteId?: number): Promise<RutinaResumenApi[]> {

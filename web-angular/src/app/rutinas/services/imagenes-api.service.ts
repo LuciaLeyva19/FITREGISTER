@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { environment } from '../../../environments/environment';
 
 export interface RespuestaImagen {
   imagenUrl: string;
@@ -13,9 +14,7 @@ export interface RespuestaImagen {
 export class ImagenesApiService {
 
   private readonly http = inject(HttpClient);
-
-  private readonly apiUrl =
-    'http://localhost:4000/api/v1/imagenes/ejercicios';
+  private readonly apiUrl = `${environment.apiUrl}/imagenes/ejercicios`;
 
   // Subir una imagen a Cloudinary mediante la API.
   async subirImagen(archivo: File): Promise<RespuestaImagen> {
