@@ -165,6 +165,8 @@ Todas las rutas empiezan con `/api/v1`. Las rutas protegidas necesitan el encabe
 | `GET /sesiones/semana-actual` | Cliente | Calendario de la semana: cada día con su estado (completada, pendiente o descanso) |
 | `POST /cuestionarios` | Cliente | Llenar o actualizar su cuestionario inicial |
 | `GET /cuestionarios/mi-cuestionario` | Cliente | Ver su cuestionario |
+| `GET /suscripciones/actual` | Entrenador | Su plan (FREE o PRO), vencimiento y uso de los límites |
+| `POST /suscripciones/activar-pro` | Entrenador | Activar la prueba gratuita de Pro (30 días, una sola vez, sin cobro) |
 | `POST /solicitudes` | Cliente | Enviar una consulta o solicitud a su entrenador: `{ tipo, mensaje }` |
 | `GET /solicitudes` | Cliente | Ver sus solicitudes enviadas y su estado |
 

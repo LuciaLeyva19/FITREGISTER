@@ -115,6 +115,51 @@ const ejemploSesionHistorial = {
   ],
 };
 
+const limiteUso = (descripcion) => ({
+  type: "object",
+  description: descripcion,
+  properties: {
+    usados: { type: "integer" },
+    maximo: { type: ["integer", "null"], description: "null = sin límite (Pro)" },
+  },
+});
+
+const suscripcion = {
+  type: "object",
+  properties: {
+    plan: { type: "string", enum: ["FREE", "PRO"], description: "Plan vigente" },
+    estado: { type: "string", enum: ["activa", "vencida"], description: "`vencida` cuando terminó un Pro (ya está en FREE)" },
+    fechaInicio: { type: ["string", "null"], format: "date-time", description: "null si nunca ha activado nada" },
+    fechaVencimiento: { type: ["string", "null"], format: "date-time", description: "Cuándo vence (o venció) el Pro" },
+    diasRestantes: { type: ["integer", "null"], description: "Solo con Pro activo" },
+    pruebaUtilizada: { type: "boolean", description: "La prueba gratuita solo se puede usar una vez" },
+    puedeActivarPrueba: { type: "boolean", description: "Para mostrar u ocultar el botón de activar Pro" },
+    limites: {
+      type: "object",
+      properties: {
+        clientes: limiteUso("Clientes vinculados"),
+        ejerciciosPersonalizados: limiteUso("Ejercicios propios no archivados"),
+        diasHistorial: { type: ["integer", "null"], description: "30 en FREE; null = completo" },
+      },
+    },
+  },
+};
+
+const ejemploSuscripcionFree = {
+  plan: "FREE",
+  estado: "activa",
+  fechaInicio: null,
+  fechaVencimiento: null,
+  diasRestantes: null,
+  pruebaUtilizada: false,
+  puedeActivarPrueba: true,
+  limites: {
+    clientes: { usados: 3, maximo: 5 },
+    ejerciciosPersonalizados: { usados: 7, maximo: 10 },
+    diasHistorial: 30,
+  },
+};
+
 const tiposSolicitud = ["solicitud_cambio_ejercicio", "solicitud_nueva_rutina", "consulta"];
 
 const solicitud = {
@@ -472,6 +517,12 @@ export const especificacion = {
       name: "Solicitudes",
       description: "Consultas y solicitudes que el cliente le manda a su entrenador (cambio de ejercicio, nueva rutina o duda).",
     },
+    {
+      name: "Suscripciones",
+      description:
+        "Plan del entrenador. FREE: 5 clientes, 10 ejercicios personalizados y 30 días de historial. " +
+        "PRO: sin límites. La prueba de Pro dura 30 días, es gratis y se puede usar una sola vez; al vencer vuelve a FREE sin borrar datos.",
+    },
   ],
   components: {
     securitySchemes: {
@@ -482,6 +533,7 @@ export const especificacion = {
       PerfilCliente: perfilCliente,
       Solicitud: solicitud,
       SesionHistorial: sesionHistorial,
+      Suscripcion: suscripcion,
       Error: error,
       Cliente: cliente,
       EntrenadorVinculado: entrenadorVinculado,
@@ -1363,6 +1415,57 @@ export const especificacion = {
           400: error400,
           401: error401,
           403: error403Rol,
+        },
+      },
+    },
+
+    // ─────────────── Suscripciones ───────────────
+
+    "/suscripciones/actual": {
+      get: {
+        tags: ["Suscripciones"],
+        summary: "Mi plan actual (entrenador)",
+        description: "Plan vigente, estado, vencimiento y uso de los límites. Si el Pro ya venció, aquí se pasa a FREE.",
+        security: conToken,
+        responses: {
+          200: respuestaOk("Plan", { type: "object", properties: { suscripcion: ref("Suscripcion") } }, { suscripcion: ejemploSuscripcionFree }),
+          401: error401,
+          403: error403Rol,
+        },
+      },
+    },
+
+    "/suscripciones/activar-pro": {
+      post: {
+        tags: ["Suscripciones"],
+        summary: "Activar la prueba gratuita de Pro (entrenador)",
+        description: "30 días de Pro sin cobro. Solo una vez por entrenador. No lleva body.",
+        security: conToken,
+        responses: {
+          200: respuestaOk(
+            "Prueba activada",
+            { type: "object", properties: { mensaje: { type: "string" }, suscripcion: ref("Suscripcion") } },
+            {
+              mensaje: "Prueba de Pro activada",
+              suscripcion: {
+                plan: "PRO",
+                estado: "activa",
+                fechaInicio: "2026-12-04T18:00:00.000Z",
+                fechaVencimiento: "2027-01-03T18:00:00.000Z",
+                diasRestantes: 30,
+                pruebaUtilizada: true,
+                puedeActivarPrueba: false,
+                limites: {
+                  clientes: { usados: 3, maximo: null },
+                  ejerciciosPersonalizados: { usados: 7, maximo: null },
+                  diasHistorial: null,
+                },
+              },
+            }
+          ),
+          401: error401,
+          403: error403Rol,
+          409: respuestaError("Ya tiene Pro activo o ya usó la prueba", { mensaje: "Ya usaste tu prueba gratuita de Pro" }),
         },
       },
     },
