@@ -71,6 +71,7 @@ enum TipoNotificacion {
   consulta
   sesion_completada
   nuevo_cliente
+  cuestionario_completado
   plan_por_vencer
   plan_vencido
 

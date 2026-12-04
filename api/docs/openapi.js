@@ -115,6 +115,49 @@ const ejemploSesionHistorial = {
   ],
 };
 
+const tiposNotificacion = [
+  "nuevo_cliente",
+  "cuestionario_completado",
+  "sesion_completada",
+  "solicitud_cambio_ejercicio",
+  "solicitud_nueva_rutina",
+  "consulta",
+  "plan_por_vencer",
+  "plan_vencido",
+];
+
+const notificacion = {
+  type: "object",
+  properties: {
+    id: { type: "integer", example: 15 },
+    tipo: { type: "string", enum: tiposNotificacion },
+    titulo: { type: "string", example: "Entrenamiento registrado", description: "Sale del tipo" },
+    mensaje: { type: "string", example: "Luis Pérez registró su entrenamiento \"Pierna\" (8 series)" },
+    fecha: { type: "string", format: "date-time" },
+    leida: { type: "boolean" },
+    estadoAtencion: { type: "string", enum: ["pendiente", "atendida", "rechazada"], description: "Solo tiene sentido en solicitudes y consultas" },
+    clienteId: { type: ["integer", "null"] },
+    cliente: {
+      oneOf: [
+        { type: "object", properties: { id: { type: "integer" }, nombre: { type: "string" }, apellidos: { type: "string" } } },
+        { type: "null" },
+      ],
+    },
+  },
+};
+
+const ejemploNotificacion = {
+  id: 15,
+  tipo: "sesion_completada",
+  titulo: "Entrenamiento registrado",
+  mensaje: "Luis Pérez registró su entrenamiento \"Pierna\" (8 series)",
+  fecha: "2026-12-04T19:20:00.000Z",
+  leida: false,
+  estadoAtencion: "pendiente",
+  clienteId: 3,
+  cliente: { id: 3, nombre: "Luis", apellidos: "Pérez" },
+};
+
 const limiteUso = (descripcion) => ({
   type: "object",
   description: descripcion,
@@ -518,6 +561,13 @@ export const especificacion = {
       description: "Consultas y solicitudes que el cliente le manda a su entrenador (cambio de ejercicio, nueva rutina o duda).",
     },
     {
+      name: "Notificaciones",
+      description:
+        "Campanita del entrenador en la PWA (sin push). Se generan solas cuando un cliente se vincula con el código " +
+        "(`nuevo_cliente`), llena o actualiza su cuestionario (`cuestionario_completado`), registra un entrenamiento " +
+        "(`sesion_completada`) o manda una solicitud o consulta.",
+    },
+    {
       name: "Suscripciones",
       description:
         "Plan del entrenador. FREE: 5 clientes, 10 ejercicios personalizados y 30 días de historial. " +
@@ -534,6 +584,7 @@ export const especificacion = {
       Solicitud: solicitud,
       SesionHistorial: sesionHistorial,
       Suscripcion: suscripcion,
+      Notificacion: notificacion,
       Error: error,
       Cliente: cliente,
       EntrenadorVinculado: entrenadorVinculado,
@@ -1413,6 +1464,70 @@ export const especificacion = {
             }
           ),
           400: error400,
+          401: error401,
+          403: error403Rol,
+        },
+      },
+    },
+
+    // ─────────────── Notificaciones ───────────────
+
+    "/notificaciones": {
+      get: {
+        tags: ["Notificaciones"],
+        summary: "Mis notificaciones (entrenador)",
+        description: "De la más reciente a la más vieja (máximo `limite`, 50 por defecto). `noLeidas` es el número para la campanita.",
+        security: conToken,
+        parameters: [
+          { name: "soloNoLeidas", in: "query", required: false, schema: { type: "string", enum: ["true", "false"] } },
+          { name: "limite", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } },
+        ],
+        responses: {
+          200: respuestaOk(
+            "Lista",
+            {
+              type: "object",
+              properties: {
+                noLeidas: { type: "integer", description: "Total sin leer (sin importar el límite)" },
+                notificaciones: { type: "array", items: ref("Notificacion") },
+              },
+            },
+            { noLeidas: 1, notificaciones: [ejemploNotificacion] }
+          ),
+          400: error400,
+          401: error401,
+          403: error403Rol,
+        },
+      },
+    },
+
+    "/notificaciones/{id}/leer": {
+      patch: {
+        tags: ["Notificaciones"],
+        summary: "Marcar una notificación como leída (entrenador)",
+        security: conToken,
+        parameters: [parametroId("Id de la notificación")],
+        responses: {
+          200: respuestaOk("Leída", { type: "object", properties: { notificacion: ref("Notificacion") } }, { notificacion: { ...ejemploNotificacion, leida: true } }),
+          400: error400,
+          401: error401,
+          403: error403Rol,
+          404: respuestaError("No existe o es de otro entrenador", { mensaje: "Notificación no encontrada" }),
+        },
+      },
+    },
+
+    "/notificaciones/leer-todas": {
+      patch: {
+        tags: ["Notificaciones"],
+        summary: "Marcar todas como leídas (entrenador)",
+        security: conToken,
+        responses: {
+          200: respuestaOk(
+            "Listo",
+            { type: "object", properties: { mensaje: { type: "string" }, actualizadas: { type: "integer" } } },
+            { mensaje: "Notificaciones marcadas como leídas", actualizadas: 4 }
+          ),
           401: error401,
           403: error403Rol,
         },

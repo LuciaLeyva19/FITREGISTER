@@ -1,5 +1,6 @@
 import { prisma } from "../utils/prisma.js";
 import { obtenerClienteId } from "./perfiles.service.js";
+import { notificar, nombreDelCliente } from "./notificaciones.service.js";
 
 function cuestionarioPublico(c) {
   return {
@@ -26,6 +27,21 @@ export async function guardarCuestionario(usuarioId, datos) {
     update: { ...datos },
     create: { clienteId, ...datos },
   });
+
+  // Avisa al entrenador vinculado (si tiene)
+  const vinculo = await prisma.vinculo.findFirst({
+    where: { clienteId, estado: "activo" },
+    select: { entrenadorId: true },
+  });
+  if (vinculo) {
+    const nombre = await nombreDelCliente(clienteId);
+    await notificar({
+      entrenadorId: vinculo.entrenadorId,
+      clienteId,
+      tipo: "cuestionario_completado",
+      mensaje: existente ? `${nombre} actualizó su cuestionario` : `${nombre} completó su cuestionario inicial`,
+    });
+  }
 
   return { cuestionario: cuestionarioPublico(cuestionario), creado: !existente };
 }

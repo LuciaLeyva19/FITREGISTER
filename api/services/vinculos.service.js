@@ -3,6 +3,7 @@ import { prisma } from "../utils/prisma.js";
 import { ErrorApi } from "../utils/ErrorApi.js";
 import { obtenerEntrenadorId, obtenerClienteId } from "./perfiles.service.js";
 import { verificarLimiteClientes } from "./planes.service.js";
+import { notificar, nombreDelCliente } from "./notificaciones.service.js";
 
 // Sin 0/O ni 1/I/L para que el código no se confunda al dictarlo o escribirlo
 const ALFABETO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -97,6 +98,16 @@ export async function vincularPorCodigo(usuarioId, codigo) {
     clienteId,
     "Ya tienes un entrenador vinculado"
   );
+
+  // Solo cuando el cliente se vincula solo (por código). Si el entrenador lo agrega por
+  // correo no se le avisa: lo acaba de hacer él.
+  await notificar({
+    entrenadorId: entrenador.id,
+    clienteId,
+    tipo: "nuevo_cliente",
+    mensaje: `${await nombreDelCliente(clienteId)} se vinculó contigo con tu código`,
+  });
+
   return entrenadorPublico(entrenador, vinculo);
 }
 

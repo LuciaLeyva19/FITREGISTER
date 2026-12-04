@@ -258,6 +258,22 @@ export const crearSolicitudSchema = z.object({
     .max(1000, "El mensaje debe tener máximo 1000 caracteres"),
 });
 
+// ─────────────── Notificaciones ───────────────
+
+// GET /notificaciones?soloNoLeidas=true&limite=20 (los query params llegan como texto)
+export const filtroNotificacionesSchema = z.object({
+  soloNoLeidas: z
+    .enum(["true", "false"], { error: "soloNoLeidas debe ser true o false" })
+    .transform((valor) => valor === "true")
+    .optional(),
+  limite: z.coerce
+    .number({ error: "limite debe ser un número" })
+    .int("limite debe ser un número entero")
+    .min(1, "limite mínimo 1")
+    .max(100, "limite máximo 100")
+    .optional(),
+});
+
 // ─────────────── Cuestionario ───────────────
 
 // Texto opcional: se recorta, y un texto vacío o null borra el dato (queda en null)
