@@ -12,6 +12,49 @@ const usuario = {
   },
 };
 
+// GET /auth/perfil de un cliente: lo de Usuario + su entrenador y lo principal del cuestionario
+const perfilCliente = {
+  allOf: [
+    { $ref: "#/components/schemas/Usuario" },
+    {
+      type: "object",
+      properties: {
+        entrenador: { type: ["string", "null"], description: "Nombre y apellidos; null si no tiene entrenador", example: "Carlos Ruiz" },
+        cuestionario: {
+          oneOf: [
+            {
+              type: "object",
+              properties: {
+                objetivo: { type: "string", example: "Ganar masa muscular" },
+                experiencia: { type: "string", example: "principiante" },
+              },
+            },
+            { type: "null" },
+          ],
+        },
+      },
+    },
+  ],
+};
+
+const tiposSolicitud = ["solicitud_cambio_ejercicio", "solicitud_nueva_rutina", "consulta"];
+
+const solicitud = {
+  type: "object",
+  properties: {
+    id: { type: "integer", example: 8 },
+    tipo: { type: "string", enum: tiposSolicitud },
+    mensaje: { type: "string", example: "Hola, tengo una duda con la sentadilla" },
+    estadoAtencion: { type: "string", enum: ["pendiente", "atendida", "rechazada"] },
+    leida: { type: "boolean", description: "Si el entrenador ya la vio" },
+    creadaEn: { type: "string", format: "date-time" },
+    entrenador: {
+      type: "object",
+      properties: { id: { type: "integer" }, nombre: { type: "string" }, apellidos: { type: "string" } },
+    },
+  },
+};
+
 const error = {
   type: "object",
   properties: {
@@ -112,14 +155,12 @@ const camposEjercicio = {
   grupoMuscular: { type: "string", minLength: 2, maxLength: 50 },
   instrucciones: { type: "string", maxLength: 2000 },
   imagenUrl: {
-    type: "string",
+    type: ["string", "null"],
     format: "uri",
-    nullable: true,
     description: "URL que regresó POST /imagenes/ejercicios. Va junto con imagenPublicId. null (en los dos) quita la foto.",
   },
   imagenPublicId: {
-    type: "string",
-    nullable: true,
+    type: ["string", "null"],
     description: "public_id que regresó POST /imagenes/ejercicios. Al cambiar o quitar la foto, la anterior se borra de Cloudinary.",
   },
 };
@@ -349,6 +390,10 @@ export const especificacion = {
       name: "Cuestionario",
       description: "Cuestionario inicial del cliente (objetivo, experiencia, disponibilidad, lesiones...). Lo llena y consulta el cliente; el entrenador lo ve en `GET /clientes/{id}`.",
     },
+    {
+      name: "Solicitudes",
+      description: "Consultas y solicitudes que el cliente le manda a su entrenador (cambio de ejercicio, nueva rutina o duda).",
+    },
   ],
   components: {
     securitySchemes: {
@@ -356,6 +401,8 @@ export const especificacion = {
     },
     schemas: {
       Usuario: usuario,
+      PerfilCliente: perfilCliente,
+      Solicitud: solicitud,
       Error: error,
       Cliente: cliente,
       EntrenadorVinculado: entrenadorVinculado,
@@ -483,6 +530,9 @@ export const especificacion = {
       get: {
         tags: ["Autenticación"],
         summary: "Perfil del usuario autenticado",
+        description:
+          "Para un **cliente** también trae `entrenador` (nombre y apellidos del entrenador vinculado, o `null`) " +
+          "y `cuestionario` (`{ objetivo, experiencia }`, o `null` si no lo ha llenado). El de entrenador no cambia.",
         security: [{ bearerAuth: [] }],
         responses: {
           200: {
@@ -491,7 +541,20 @@ export const especificacion = {
               "application/json": {
                 schema: {
                   type: "object",
-                  properties: { usuario: { $ref: "#/components/schemas/Usuario" } },
+                  properties: {
+                    usuario: { oneOf: [{ $ref: "#/components/schemas/PerfilCliente" }, { $ref: "#/components/schemas/Usuario" }] },
+                  },
+                },
+                example: {
+                  usuario: {
+                    id: 26,
+                    nombre: "Luis",
+                    apellidos: "Pérez",
+                    correo: "luis@correo.com",
+                    rol: "cliente",
+                    entrenador: "Carlos Ruiz",
+                    cuestionario: { objetivo: "Ganar masa muscular", experiencia: "principiante" },
+                  },
                 },
               },
             },
@@ -1072,6 +1135,129 @@ export const especificacion = {
           401: error401,
           403: error403Rol,
           404: respuestaError("El día no existe o no es de una rutina del cliente", { mensaje: "Día de rutina no encontrado" }),
+        },
+      },
+      get: {
+        tags: ["Sesiones"],
+        summary: "Mi historial de entrenamientos (cliente)",
+        description:
+          "Sesiones que guardó el cliente, de la más reciente a la más vieja, con sus series y el nombre de cada ejercicio. " +
+          "`desde` y `hasta` son opcionales e inclusivos. `dia` puede ser `null` si el entrenador editó la rutina después.",
+        security: conToken,
+        parameters: [
+          { name: "desde", in: "query", required: false, description: "AAAA-MM-DD", schema: { type: "string", format: "date" } },
+          { name: "hasta", in: "query", required: false, description: "AAAA-MM-DD", schema: { type: "string", format: "date" } },
+        ],
+        responses: {
+          200: respuestaOk(
+            "Historial",
+            {
+              type: "object",
+              properties: {
+                sesiones: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      id: { type: "integer" },
+                      fecha: { type: "string", format: "date" },
+                      estado: { type: "string", enum: ["pendiente", "completada", "incompleta"] },
+                      rutina: { type: "object", properties: { id: { type: "integer" }, nombre: { type: "string" } } },
+                      dia: {
+                        oneOf: [
+                          { type: "object", properties: { id: { type: "integer" }, diaSemana: { type: "string" }, nombre: { type: "string" } } },
+                          { type: "null" },
+                        ],
+                      },
+                      registros: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            id: { type: "integer" },
+                            rutinaEjercicioId: { type: ["integer", "null"] },
+                            numeroSerie: { type: "integer" },
+                            pesoKg: { type: ["number", "null"] },
+                            repeticiones: { type: "integer" },
+                            ejercicio: {
+                              type: "object",
+                              properties: { id: { type: "integer" }, nombre: { type: "string" }, grupoMuscular: { type: "string" } },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            {
+              sesiones: [
+                {
+                  id: 31,
+                  fecha: "2026-12-07",
+                  estado: "completada",
+                  rutina: { id: 12, nombre: "Fuerza - Diciembre" },
+                  dia: { id: 4, diaSemana: "lunes", nombre: "Pierna" },
+                  registros: [
+                    { id: 101, rutinaEjercicioId: 25, numeroSerie: 1, pesoKg: 50.5, repeticiones: 10, ejercicio: { id: 17, nombre: "Sentadilla", grupoMuscular: "Pierna" } },
+                    { id: 102, rutinaEjercicioId: 25, numeroSerie: 2, pesoKg: 55, repeticiones: 8, ejercicio: { id: 17, nombre: "Sentadilla", grupoMuscular: "Pierna" } },
+                  ],
+                },
+              ],
+            }
+          ),
+          400: error400,
+          401: error401,
+          403: error403Rol,
+        },
+      },
+    },
+
+    // ─────────────── Solicitudes ───────────────
+
+    "/solicitudes": {
+      post: {
+        tags: ["Solicitudes"],
+        summary: "Enviar una consulta o solicitud a mi entrenador (cliente)",
+        description:
+          "Se guarda como notificación del entrenador vinculado, con `estadoAtencion: pendiente`. " +
+          "Necesita tener un entrenador vinculado.",
+        security: conToken,
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["tipo", "mensaje"],
+                properties: {
+                  tipo: { type: "string", enum: tiposSolicitud },
+                  mensaje: { type: "string", minLength: 2, maxLength: 1000 },
+                },
+              },
+              example: { tipo: "consulta", mensaje: "Hola, tengo una duda con la sentadilla" },
+            },
+          },
+        },
+        responses: {
+          201: respuestaOk("Solicitud enviada", { type: "object", properties: { solicitud: ref("Solicitud") } }),
+          400: respuestaError("Datos inválidos o sin entrenador vinculado", {
+            mensaje: "Necesitas un entrenador vinculado para enviar solicitudes",
+          }),
+          401: error401,
+          403: error403Rol,
+        },
+      },
+      get: {
+        tags: ["Solicitudes"],
+        summary: "Mis solicitudes enviadas (cliente)",
+        description: "De la más reciente a la más vieja, con su `estadoAtencion` (`pendiente`, `atendida` o `rechazada`).",
+        security: conToken,
+        responses: {
+          200: respuestaOk("Lista", { type: "object", properties: { solicitudes: { type: "array", items: ref("Solicitud") } } }),
+          401: error401,
+          403: error403Rol,
         },
       },
     },

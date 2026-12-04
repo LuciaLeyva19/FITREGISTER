@@ -112,6 +112,7 @@ Llena las variables del `.env`:
 | `JWT_EXPIRA` | Duración del token, por ejemplo `8h` |
 | `CORS_ORIGINS` | Orígenes permitidos, separados por comas (ya vienen en la plantilla: PWA, Ionic `8100`, Angular `4200` y Capacitor) |
 | `ZONA_HORARIA` | `America/Hermosillo`. Se usa para saber qué día es "hoy" en las rutinas |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Credenciales de Cloudinary para las fotos. Te las pasa el responsable de la API por privado |
 
 ⚠️ El archivo `.env` nunca se sube a GitHub.
 
@@ -137,7 +138,7 @@ Todas las rutas empiezan con `/api/v1`. Las rutas protegidas necesitan el encabe
 | `GET /salud` | Público | Estado del servidor y de la base de datos |
 | `POST /auth/registro` | Público | Crear cuenta: `{ nombre, apellidos, correo, contrasena, rol }` |
 | `POST /auth/login` | Público | Iniciar sesión: `{ correo, contrasena }` |
-| `GET /auth/perfil` | Con token | Datos del usuario autenticado |
+| `GET /auth/perfil` | Con token | Datos del usuario autenticado (el cliente también recibe su entrenador y su objetivo/experiencia) |
 | `GET /vinculos/codigo` | Entrenador | Ver su código de vinculación |
 | `POST /vinculos/codigo` | Entrenador | Generar un código nuevo |
 | `POST /vinculos` | Cliente | Vincularse con un entrenador: `{ codigo }` |
@@ -157,6 +158,13 @@ Todas las rutas empiezan con `/api/v1`. Las rutas protegidas necesitan el encabe
 | `DELETE /rutinas/:id` | Entrenador | Archivar una rutina |
 | `GET /rutinas/activa` | Cliente | Su rutina actual con los ejercicios de toda la semana |
 | `GET /rutinas/hoy` | Cliente | Qué le toca hoy: entrenamiento o descanso (otra fecha con `?fecha=AAAA-MM-DD`) |
+| `POST /imagenes/ejercicios` | Entrenador | Subir la foto de un ejercicio (`multipart/form-data`, campo `imagen`, máx. 3 MB) |
+| `POST /sesiones` | Cliente | Registrar lo que entrenó: `{ rutinaDiaId, registros: [{ ejercicioId, numeroSerie, pesoKg?, repeticiones }] }` |
+| `GET /sesiones` | Cliente | Su historial de entrenamientos con las series (filtros opcionales `?desde=&hasta=`) |
+| `POST /cuestionarios` | Cliente | Llenar o actualizar su cuestionario inicial |
+| `GET /cuestionarios/mi-cuestionario` | Cliente | Ver su cuestionario |
+| `POST /solicitudes` | Cliente | Enviar una consulta o solicitud a su entrenador: `{ tipo, mensaje }` |
+| `GET /solicitudes` | Cliente | Ver sus solicitudes enviadas y su estado |
 
 El detalle de cada endpoint (body, respuestas y ejemplos) está en `/api/v1/docs`.
 
