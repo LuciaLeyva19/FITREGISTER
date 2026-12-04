@@ -1,7 +1,10 @@
-import { Component } from '@angular/core';
+import type { OnDestroy, OnInit } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { IonIcon, IonLabel, IonTabBar, IonTabButton, IonTabs } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { barbellOutline, chatbubblesOutline, homeOutline, personOutline, timeOutline } from 'ionicons/icons';
+
+import { AvisoRutinaService } from '../../core/services/aviso-rutina.service';
 
 @Component({
   selector: 'app-tabs',
@@ -17,8 +20,19 @@ import { barbellOutline, chatbubblesOutline, homeOutline, personOutline, timeOut
     </ion-tab-bar>
   </ion-tabs>`,
 })
-export class TabsPage {
+export class TabsPage implements OnInit, OnDestroy {
+  private avisoRutina = inject(AvisoRutinaService);
+
   constructor() {
     addIcons({ homeOutline, barbellOutline, timeOutline, chatbubblesOutline, personOutline });
+  }
+
+  // Las pestañas solo existen con sesión iniciada: aquí empieza y termina la revisión de rutinas nuevas
+  ngOnInit(): void {
+    this.avisoRutina.iniciar();
+  }
+
+  ngOnDestroy(): void {
+    this.avisoRutina.detener();
   }
 }
