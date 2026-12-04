@@ -1,60 +1,24 @@
-/**
- * MÓDULO DE CLIENTES - IMPLEMENTACIÓN DEMOSTRATIVA
- *
- * Actualmente, la gestión de clientes utiliza datos simulados.
- * La integración con la API REST y la base de datos
- * se realizará en una etapa posterior del proyecto.
- */
 
 import {
   Component,
   ElementRef,
-  OnDestroy,
-  ViewChild
+  OnInit,
+  ViewChild,
+  inject
 } from '@angular/core';
+
 import { FormsModule } from '@angular/forms';
-import { PlanesService } from '../rutinas/services/planes.service';
+import { HttpErrorResponse } from '@angular/common/http';
 
-interface Cliente {
-  id: string;
-  nombre: string;
+import {
+  ClienteApi,
+  DetalleCliente,
+  ClientesService
+} from './services/clientes.service';
+
+interface ClienteVista extends ClienteApi {
+  nombreCompleto: string;
   iniciales: string;
-}
-
-interface Ejercicio {
-  nombre: string;
-  series: number;
-  repeticiones: number | string;
-}
-
-interface Rutina {
-  nombre: string;
-  ejercicios?: Ejercicio[];
-  ejercicio?: string;
-  series?: number;
-  repeticiones?: number | string;
-}
-
-interface DiaPlan {
-  dia: string;
-  nombre: string;
-  ejercicios: Ejercicio[];
-}
-
-interface Plan {
-  id: string;
-  nombre: string;
-  dias: DiaPlan[];
-}
-
-interface Perfil {
-  objetivo: string;
-  experiencia: string;
-  disponibilidad: string;
-  equipo: string;
-  lesiones: string;
-  limitaciones: string;
-  observaciones: string;
 }
 
 @Component({
@@ -64,136 +28,41 @@ interface Perfil {
   templateUrl: './clientes.component.html',
   styleUrls: ['./clientes.component.css']
 })
-export class ClientesComponent implements OnDestroy {
+export class ClientesComponent implements OnInit {
+
+  private readonly clientesService = inject(ClientesService);
 
   @ViewChild('dialogPerfil')
   dialogPerfil!: ElementRef<HTMLDialogElement>;
 
-  @ViewChild('dialogRutinas')
-  dialogRutinas!: ElementRef<HTMLDialogElement>;
-
   @ViewChild('dialogConfirmar')
   dialogConfirmar!: ElementRef<HTMLDialogElement>;
 
-  readonly clientes: Cliente[] = [
-    { id: 'diego', nombre: 'Diego Ruiz', iniciales: 'DR' },
-    { id: 'ana', nombre: 'Ana Torres', iniciales: 'AT' },
-    { id: 'sofia', nombre: 'Sofía Vega', iniciales: 'SV' }
-  ];
-
-  readonly perfiles: Record<string, Perfil> = {
-    diego: {
-      objetivo: 'Aumentar fuerza y masa muscular',
-      experiencia: 'Intermedio',
-      disponibilidad: 'Lunes, miércoles y viernes',
-      equipo: 'Gimnasio',
-      lesiones: '',
-      limitaciones: '',
-      observaciones: 'Prefiero entrenamientos por la tarde.'
-    },
-    ana: {
-      objetivo: 'Mejorar condición física',
-      experiencia: 'Principiante',
-      disponibilidad: 'Martes, jueves y sábado',
-      equipo: 'Mancuernas y banco',
-      lesiones: '',
-      limitaciones: '',
-      observaciones:
-        'Me gustaría comenzar con sesiones de 45 minutos.'
-    },
-    sofia: {
-      objetivo: '',
-      experiencia: '',
-      disponibilidad: '',
-      equipo: '',
-      lesiones: '',
-      limitaciones: '',
-      observaciones: ''
-    }
-  };
-
-  readonly semana = [
-    { id: 'lunes', nombre: 'Lunes' },
-    { id: 'martes', nombre: 'Martes' },
-    { id: 'miercoles', nombre: 'Miércoles' },
-    { id: 'jueves', nombre: 'Jueves' },
-    { id: 'viernes', nombre: 'Viernes' },
-    { id: 'sabado', nombre: 'Sábado' },
-    { id: 'domingo', nombre: 'Domingo' }
-  ];
+  vinculados: ClienteVista[] = [];
 
   busqueda = '';
+  aviso = '';
+
+  cargandoClientes = false;
+  cargandoPerfil = false;
+  procesandoInvitacion = false;
+  procesandoEliminacion = false;
+
   invitacionVisible = false;
   codigoInvitacion = '';
+  correoInvitacion = '';
 
-  aviso = '';
-  avisoPanel = '';
+  clienteActivo: ClienteVista | null = null;
+  perfilActivo: DetalleCliente | null = null;
+  avisoPerfil = '';
 
-  vinculados: Cliente[] = [];
+  pendienteEliminar: ClienteVista | null = null;
 
-  clienteActivo: Cliente | null = null;
-  perfilActivo: Perfil | null = null;
-
-  planesActivos: Plan[] = [];
-  rutinasAnteriores: Rutina[] = [];
-
-  /* Estado de sincronización por plan */
-  planesPendientesIds = new Set<string>();
-  consultandoPendientes = false;
-
-  pendienteEliminar:
-    | { cliente: Cliente; plan?: Plan }
-    | null = null;
-
-  private readonly claveDesvinculados =
-    'fitregister-clientes-desvinculados-demo';
-
-  private consultaPendientesVersion = 0;
-  private destruido = false;
-
-  private readonly alRecuperarConexion = () => {
-    void this.sincronizarYActualizar();
-  };
-
-  constructor(
-    private readonly planesService: PlanesService
-  ) {
-    this.cargarClientes();
-
-    window.addEventListener(
-      'online',
-      this.alRecuperarConexion
-    );
+  ngOnInit(): void {
+    void this.cargarClientes();
   }
 
-  ngOnDestroy(): void {
-    this.destruido = true;
-    this.consultaPendientesVersion++;
-
-    window.removeEventListener(
-      'online',
-      this.alRecuperarConexion
-    );
-  }
-
-  /* =====================================
-     ALMACENAMIENTO
-     ===================================== */
-
-  private leerLista<T>(clave: string): T[] {
-    const datos = JSON.parse(
-      localStorage.getItem(clave) ?? '[]'
-    );
-
-    if (!Array.isArray(datos)) {
-      throw new Error(
-        'Los datos guardados no son una lista.'
-      );
-    }
-
-    return datos as T[];
-  }
-
+  // Convierte texto para buscar sin distinguir acentos.
   private normalizar(texto: string): string {
     return texto
       .normalize('NFD')
@@ -203,35 +72,59 @@ export class ClientesComponent implements OnDestroy {
       .replace(/\s+/g, ' ');
   }
 
-  /* =====================================
-     CLIENTES
-     ===================================== */
+  // Convierte la respuesta de la API para mostrarla.
+  private prepararCliente(cliente: ClienteApi): ClienteVista {
+    const nombreCompleto = [
+      cliente.nombre,
+      cliente.apellidos
+    ].filter(Boolean).join(' ').trim();
 
-  cargarClientes(): void {
+    const partes = nombreCompleto.split(/\s+/);
+
+    const iniciales = partes.length > 1
+      ? `${partes[0][0]}${partes[partes.length - 1][0]}`
+      : nombreCompleto.slice(0, 2);
+
+    return {
+      ...cliente,
+      nombreCompleto,
+      iniciales: iniciales.toUpperCase()
+    };
+  }
+
+  // Obtiene los clientes reales desde PostgreSQL.
+  async cargarClientes(): Promise<void> {
+    this.cargandoClientes = true;
+    this.aviso = '';
+
     try {
-      const desvinculados = new Set(
-        this.leerLista<string>(
-          this.claveDesvinculados
-        )
+      const clientes = await this.clientesService.listar();
+
+      this.vinculados = clientes.map(
+        cliente => this.prepararCliente(cliente)
       );
 
-      this.vinculados = this.clientes.filter(
-        cliente => !desvinculados.has(cliente.id)
+    } catch (error: unknown) {
+      this.aviso = this.obtenerMensajeError(
+        error,
+        'No se pudo cargar la lista de clientes.'
       );
-    } catch {
-      this.vinculados = [];
-      this.aviso =
-        'No se pudo cargar la lista de clientes.';
+
+    } finally {
+      this.cargandoClientes = false;
     }
   }
 
-  get clientesFiltrados(): Cliente[] {
+  // Filtra los clientes que devolvió la API.
+  get clientesFiltrados(): ClienteVista[] {
     const palabras = this.normalizar(this.busqueda)
       .split(' ')
       .filter(Boolean);
 
     return this.vinculados.filter(cliente => {
-      const nombre = this.normalizar(cliente.nombre);
+      const nombre = this.normalizar(
+        cliente.nombreCompleto
+      );
 
       return palabras.every(
         palabra => nombre.includes(palabra)
@@ -239,300 +132,135 @@ export class ClientesComponent implements OnDestroy {
     });
   }
 
-  private obtenerPlanes(id: string): Plan[] {
-    return this.leerLista<Plan>(
-      `fitregister-planes-${id}`
-    );
+  // Abre y cierra la sección de invitación.
+  async mostrarInvitacion(): Promise<void> {
+    this.invitacionVisible = !this.invitacionVisible;
+
+    if (this.invitacionVisible && !this.codigoInvitacion) {
+      await this.obtenerCodigo();
+    }
   }
 
-  private obtenerRutinasAnteriores(
-    id: string
-  ): Rutina[] {
-
-    const dato = JSON.parse(
-      localStorage.getItem(
-        `fitregister-rutina-${id}`
-      ) ?? 'null'
-    );
-
-    const guardadas: Rutina[] =
-      dato === null
-        ? []
-        : Array.isArray(dato)
-          ? dato
-          : [dato];
-
-    if (id === 'ana') {
-      return [
-        {
-          nombre: 'Pierna A',
-          ejercicios: [
-            {
-              nombre: 'Sentadilla',
-              series: 3,
-              repeticiones: 12
-            },
-            {
-              nombre: 'Prensa de piernas',
-              series: 3,
-              repeticiones: 10
-            },
-            {
-              nombre: 'Peso muerto rumano',
-              series: 3,
-              repeticiones: 12
-            }
-          ]
-        },
-        ...guardadas
-      ];
-    }
-
-    return guardadas;
-  }
-
-  private asignaciones(cliente: Cliente): {
-    planes: Plan[];
-    anteriores: Rutina[];
-  } {
-
-    let planes: Plan[] = [];
-    let anteriores: Rutina[] = [];
+  // Obtiene el código real del entrenador.
+  async obtenerCodigo(): Promise<void> {
+    this.procesandoInvitacion = true;
+    this.aviso = '';
 
     try {
-      planes = this.obtenerPlanes(cliente.id);
-    } catch {
-      this.aviso =
-        'No se pudieron leer algunos planes semanales.';
-    }
+      this.codigoInvitacion =
+        await this.clientesService.obtenerCodigo();
 
-    try {
-      anteriores = this.obtenerRutinasAnteriores(
-        cliente.id
+    } catch (error: unknown) {
+      this.aviso = this.obtenerMensajeError(
+        error,
+        'No se pudo obtener el código de invitación.'
       );
-    } catch {
+
+    } finally {
+      this.procesandoInvitacion = false;
+    }
+  }
+
+  // Genera un código nuevo desde la API.
+  async regenerarCodigo(): Promise<void> {
+    this.procesandoInvitacion = true;
+    this.aviso = '';
+
+    try {
+      this.codigoInvitacion =
+        await this.clientesService.regenerarCodigo();
+
+      this.aviso = 'Se generó un nuevo código de invitación.';
+
+    } catch (error: unknown) {
+      this.aviso = this.obtenerMensajeError(
+        error,
+        'No se pudo generar otro código.'
+      );
+
+    } finally {
+      this.procesandoInvitacion = false;
+    }
+  }
+
+  // Vincula a un cliente que ya tiene cuenta.
+  async vincularPorCorreo(): Promise<void> {
+    const correo = this.correoInvitacion
+      .trim()
+      .toLowerCase();
+
+    if (!correo) {
+      this.aviso = 'Escribe el correo del cliente.';
+      return;
+    }
+
+    this.procesandoInvitacion = true;
+    this.aviso = '';
+
+    try {
+      const cliente =
+        await this.clientesService.vincularPorCorreo(correo);
+
+      this.correoInvitacion = '';
+
+      await this.cargarClientes();
+
       this.aviso =
-        'No se pudieron leer algunas rutinas anteriores.';
-    }
+        `${cliente.nombre} ${cliente.apellidos} se vinculó correctamente.`;
 
-    return { planes, anteriores };
+    } catch (error: unknown) {
+      this.aviso = this.obtenerMensajeError(
+        error,
+        'No se pudo vincular al cliente.'
+      );
+
+    } finally {
+      this.procesandoInvitacion = false;
+    }
   }
 
-  estadoCliente(cliente: Cliente): string {
-    const { planes, anteriores } =
-      this.asignaciones(cliente);
-
-    if (planes.length) {
-      return `${planes.length} ${
-        planes.length === 1
-          ? 'plan asignado'
-          : 'planes asignados'
-      }`;
-    }
-
-    if (anteriores.length) {
-      return `${anteriores.length} ${
-        anteriores.length === 1
-          ? 'rutina individual'
-          : 'rutinas individuales'
-      }`;
-    }
-
-    return 'Sin rutinas asignadas';
-  }
-
-  /* =====================================
-     PERFIL
-     ===================================== */
-
-  valorPerfil(
-    valor: string | undefined
-  ): string {
-    return valor?.trim() ||
-      'Información no proporcionada';
-  }
-
-  abrirPerfil(cliente: Cliente): void {
+  // Consulta el perfil real del cliente.
+  async abrirPerfil(cliente: ClienteVista): Promise<void> {
     this.clienteActivo = cliente;
-    this.perfilActivo =
-      this.perfiles[cliente.id] ?? null;
+    this.perfilActivo = null;
+    this.avisoPerfil = '';
+    this.cargandoPerfil = true;
 
     this.dialogPerfil.nativeElement.showModal();
+
+    try {
+      const perfil =
+        await this.clientesService.obtenerDetalle(cliente.id);
+
+      if (this.clienteActivo?.id === cliente.id) {
+        this.perfilActivo = perfil;
+      }
+
+    } catch (error: unknown) {
+      this.avisoPerfil = this.obtenerMensajeError(
+        error,
+        'No se pudo cargar el perfil del cliente.'
+      );
+
+    } finally {
+      this.cargandoPerfil = false;
+    }
   }
 
   cerrarPerfil(): void {
     this.dialogPerfil.nativeElement.close();
+    this.clienteActivo = null;
+    this.perfilActivo = null;
   }
 
-  /* =====================================
-     SINCRONIZACIÓN DE PLANES
-     ===================================== */
-
-  async actualizarPlanesPendientes(): Promise<void> {
-    const cliente = this.clienteActivo;
-
-    if (!cliente || this.destruido) {
-      return;
-    }
-
-    const version = ++this.consultaPendientesVersion;
-    this.consultandoPendientes = true;
-
-    try {
-      const ids =
-        await this.planesService.planesPendientes(
-          cliente.id
-        );
-
-      // Evita aplicar resultados de otro cliente.
-      if (
-        this.destruido ||
-        version !== this.consultaPendientesVersion ||
-        this.clienteActivo?.id !== cliente.id
-      ) {
-        return;
-      }
-
-      this.planesPendientesIds = new Set(ids);
-
-    } catch (error) {
-      console.error(
-        'No se pudo consultar la sincronización de planes:',
-        error
-      );
-
-      if (
-        !this.destruido &&
-        version === this.consultaPendientesVersion
-      ) {
-        this.avisoPanel =
-          'No se pudo comprobar el estado de sincronización.';
-
-        this.planesPendientesIds = new Set();
-      }
-
-    } finally {
-      if (
-        !this.destruido &&
-        version === this.consultaPendientesVersion
-      ) {
-        this.consultandoPendientes = false;
-      }
-    }
+  // Muestra un texto cuando falta información.
+  valorPerfil(valor: string | null | undefined): string {
+    return valor?.trim() || 'Información no proporcionada';
   }
 
-  planPendiente(plan: Plan): boolean {
-    return this.planesPendientesIds.has(plan.id);
-  }
-
-  private async sincronizarYActualizar(): Promise<void> {
-    if (!this.clienteActivo) {
-      return;
-    }
-
-    // Esta llamada procesa únicamente el receptor
-    // simulado de IndexedDB, no la API real.
-    await this.planesService.sincronizarDemo();
-
-    await this.actualizarPlanesPendientes();
-  }
-
-  /* =====================================
-     VER RUTINAS
-     ===================================== */
-
-  abrirRutinas(cliente: Cliente): void {
-    this.clienteActivo = cliente;
-    this.avisoPanel = '';
-
-    this.planesPendientesIds = new Set();
-
-    const { planes, anteriores } =
-      this.asignaciones(cliente);
-
-    this.planesActivos = planes;
-    this.rutinasAnteriores = anteriores;
-
-    this.dialogRutinas.nativeElement.showModal();
-
-    void this.actualizarPlanesPendientes();
-  }
-
-  cerrarRutinas(): void {
-    this.consultaPendientesVersion++;
-    this.dialogRutinas.nativeElement.close();
-
-    this.planesPendientesIds = new Set();
-    this.consultandoPendientes = false;
-  }
-
-  obtenerDia(
-    plan: Plan,
-    id: string
-  ): DiaPlan | undefined {
-    return plan.dias?.find(
-      dia => dia.dia === id
-    );
-  }
-
-  ejerciciosRutina(rutina: Rutina): Ejercicio[] {
-    if (Array.isArray(rutina.ejercicios)) {
-      return rutina.ejercicios;
-    }
-
-    if (rutina.ejercicio) {
-      return [
-        {
-          nombre: rutina.ejercicio,
-          series: rutina.series ?? 0,
-          repeticiones: rutina.repeticiones ?? 0
-        }
-      ];
-    }
-
-    return [];
-  }
-
-  destinoRutinas(
-    cliente: Cliente,
-    modificar = false
-  ): string {
-
-    const url = '/rutinas?cliente=' +
-      encodeURIComponent(cliente.id);
-
-    return modificar
-      ? url + '#planes-guardados'
-      : url;
-  }
-
-  /* =====================================
-     INVITACIONES
-     ===================================== */
-
-  generarCodigo(): void {
-    const numero = Math.floor(
-      100000 + Math.random() * 900000
-    );
-
-    this.codigoInvitacion =
-      `FIT-${numero}`;
-  }
-
-  /* =====================================
-     ELIMINAR PLAN / DESVINCULAR
-     ===================================== */
-
-  pedirEliminar(
-    cliente: Cliente,
-    plan?: Plan
-  ): void {
-
-    this.pendienteEliminar = {
-      cliente,
-      plan
-    };
-
+  // Abre la confirmación antes de desvincular.
+  pedirEliminar(cliente: ClienteVista): void {
+    this.pendienteEliminar = cliente;
     this.dialogConfirmar.nativeElement.showModal();
   }
 
@@ -541,90 +269,80 @@ export class ClientesComponent implements OnDestroy {
       return '';
     }
 
-    const { cliente, plan } =
-      this.pendienteEliminar;
-
-    return plan
-      ? `¿Quieres eliminar «${plan.nombre}» de los planes asignados a ${cliente.nombre}?`
-      : `¿Quieres quitar a ${cliente.nombre} de tu lista de clientes? Sus planes y registros quedarán guardados.`;
+    return (
+      `¿Quieres desvincular a ${this.pendienteEliminar.nombreCompleto}? ` +
+      'El vínculo dejará de estar activo, pero el historial se conservará.'
+    );
   }
 
   cancelarEliminar(): void {
-    this.pendienteEliminar = null;
-    this.dialogConfirmar.nativeElement.close();
-  }
-
-  async confirmarEliminar(): Promise<void> {
-    if (!this.pendienteEliminar) {
+    if (this.procesandoEliminacion) {
       return;
     }
 
-    const { cliente, plan } =
-      this.pendienteEliminar;
+    this.dialogConfirmar.nativeElement.close();
+    this.pendienteEliminar = null;
+  }
+
+  // Desvincula realmente al cliente en la API.
+  async confirmarEliminar(): Promise<void> {
+    const cliente = this.pendienteEliminar;
+
+    if (!cliente || this.procesandoEliminacion) {
+      return;
+    }
+
+    this.procesandoEliminacion = true;
+    this.aviso = '';
 
     try {
-      if (plan) {
-
-        // No eliminamos directamente de localStorage.
-        // El servicio también registra la modificación
-        // en la cola de sincronización.
-        await this.planesService.eliminar(
-          cliente.id,
-          plan.id
-        );
-
-        const { planes, anteriores } =
-          this.asignaciones(cliente);
-
-        this.planesActivos = planes;
-        this.rutinasAnteriores = anteriores;
-
-        this.avisoPanel =
-          `Se eliminó «${plan.nombre}» de los planes asignados.`;
-
-        await this.actualizarPlanesPendientes();
-
-      } else {
-        const desvinculados = new Set(
-          this.leerLista<string>(
-            this.claveDesvinculados
-          )
-        );
-
-        desvinculados.add(cliente.id);
-
-        localStorage.setItem(
-          this.claveDesvinculados,
-          JSON.stringify([...desvinculados])
-        );
-
-        this.cargarClientes();
-
-        this.aviso =
-          `${cliente.nombre} ya no aparece en tu lista de clientes.`;
-      }
+      await this.clientesService.desvincular(cliente.id);
 
       this.dialogConfirmar.nativeElement.close();
       this.pendienteEliminar = null;
 
-    } catch (error) {
-      console.error(
-        'No se pudo completar la eliminación:',
-        error
+      await this.cargarClientes();
+
+      this.aviso =
+        `${cliente.nombreCompleto} fue desvinculado correctamente.`;
+
+    } catch (error: unknown) {
+      this.aviso = this.obtenerMensajeError(
+        error,
+        'No se pudo desvincular al cliente.'
       );
 
-      if (plan) {
-        this.avisoPanel =
-          error instanceof Error
-            ? error.message
-            : 'No se pudo eliminar el plan.';
-      } else {
-        this.aviso =
-          'No se pudo eliminar al cliente. Vuelve a intentarlo.';
+    } finally {
+      this.procesandoEliminacion = false;
+    }
+  }
+
+  // Interpreta los errores enviados por Express.
+  private obtenerMensajeError(
+    error: unknown,
+    predeterminado: string
+  ): string {
+
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 0) {
+        return 'No se pudo conectar con la API. Revisa que esté encendida.';
       }
 
-      this.dialogConfirmar.nativeElement.close();
-      this.pendienteEliminar = null;
+      if (error.status === 401) {
+        return 'Tu sesión no es válida. Inicia sesión nuevamente.';
+      }
+
+      if (error.status === 403) {
+        return 'No tienes permiso para realizar esta acción.';
+      }
+
+      const mensaje = error.error?.mensaje;
+
+      if (typeof mensaje === 'string' && mensaje.trim()) {
+        return mensaje;
+      }
     }
+
+    return predeterminado;
   }
 }

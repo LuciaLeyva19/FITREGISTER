@@ -1,4 +1,5 @@
-<!-- FITREGISTER - CLIENTES -->
+
+<!-- FITREGISTER - MÓDULO DE CLIENTES -->
 
 <main class="contenido pantalla-clientes">
 
@@ -21,7 +22,7 @@
     <button
       type="button"
       class="btn fit-btn-primary"
-      (click)="invitacionVisible = !invitacionVisible"
+      (click)="mostrarInvitacion()"
       [attr.aria-expanded]="invitacionVisible"
       aria-controls="invitacion"
     >
@@ -29,48 +30,124 @@
     </button>
   </div>
 
-  <!-- INVITACIÓN -->
+  <!-- INVITACIÓN DE CLIENTES -->
 
   @if (invitacionVisible) {
+
     <section
       id="invitacion"
       class="tarjeta invitacion mb-4"
     >
+
       <h2 class="fs-5 fw-bold mb-3">
         Invitar cliente
       </h2>
 
       <p class="texto-secundario">
-        Genera un código de demostración para la vinculación.
+        Comparte tu código de entrenador para que un cliente
+        se vincule desde la aplicación móvil de FITREGISTER.
       </p>
 
       <div class="d-flex flex-wrap align-items-center gap-3">
 
-        <button
-          type="button"
-          class="btn fit-btn-primary"
-          (click)="generarCodigo()"
-        >
-          {{ codigoInvitacion
-            ? 'Generar otro código'
-            : 'Generar código' }}
-        </button>
-
         @if (codigoInvitacion) {
+
           <span
-            class="codigo-invitacion"
             id="resultado-invitacion"
+            class="codigo-invitacion"
             role="status"
           >
             {{ codigoInvitacion }}
           </span>
+
+        } @else {
+
+          <span class="texto-secundario">
+            No se ha obtenido el código.
+          </span>
+
         }
 
+        <button
+          type="button"
+          class="btn fit-btn-secondary"
+          (click)="obtenerCodigo()"
+          [disabled]="procesandoInvitacion"
+        >
+          Obtener código
+        </button>
+
+        <button
+          type="button"
+          class="btn fit-btn-primary"
+          (click)="regenerarCodigo()"
+          [disabled]="procesandoInvitacion"
+        >
+          Generar otro código
+        </button>
+
       </div>
+
+      <p class="texto-secundario small mt-3">
+        Al generar otro código, el anterior dejará de funcionar.
+        Los clientes vinculados conservarán su vínculo.
+      </p>
+
+      <!-- VINCULACIÓN POR CORREO -->
+
+      <hr class="my-4">
+
+      <h3 class="fs-6 fw-bold mb-2">
+        Vincular por correo electrónico
+      </h3>
+
+      <p class="texto-secundario">
+        También puedes vincular a un cliente que ya tenga
+        una cuenta registrada en FITREGISTER.
+      </p>
+
+      <form
+        class="d-flex flex-column flex-sm-row gap-2"
+        (ngSubmit)="vincularPorCorreo()"
+        #formInvitacion="ngForm"
+      >
+
+        <label
+          class="visually-hidden"
+          for="correo-cliente"
+        >
+          Correo electrónico del cliente
+        </label>
+
+        <input
+          id="correo-cliente"
+          name="correoCliente"
+          type="email"
+          class="form-control fit-input-busqueda"
+          placeholder="Correo del cliente"
+          [(ngModel)]="correoInvitacion"
+          autocomplete="off"
+          required
+          email
+        >
+
+        <button
+          type="submit"
+          class="btn fit-btn-primary"
+          [disabled]="formInvitacion.invalid || procesandoInvitacion"
+        >
+          {{ procesandoInvitacion
+            ? 'Procesando...'
+            : 'Vincular cliente' }}
+        </button>
+
+      </form>
+
     </section>
+
   }
 
-  <!-- BUSCADOR -->
+  <!-- BUSCADOR DE CLIENTES -->
 
   <div class="mb-4" role="search">
 
@@ -91,8 +168,15 @@
         stroke-width="2"
         aria-hidden="true"
       >
-        <circle cx="10.5" cy="10.5" r="6.5"></circle>
-        <path d="m16 16 4.5 4.5"></path>
+        <circle
+          cx="10.5"
+          cy="10.5"
+          r="6.5"
+        ></circle>
+
+        <path
+          d="m16 16 4.5 4.5"
+        ></path>
       </svg>
 
       <input
@@ -102,32 +186,51 @@
         placeholder="Escribe el nombre del cliente..."
         autocomplete="off"
         [(ngModel)]="busqueda"
-      />
+      >
 
     </div>
 
     @if (busqueda.trim()) {
+
       <p
         class="texto-secundario small mt-2 mb-0"
         role="status"
       >
         {{ clientesFiltrados.length }}
+
         {{ clientesFiltrados.length === 1
           ? 'cliente encontrado'
           : 'clientes encontrados' }}
       </p>
+
     }
+
   </div>
 
   <!-- MENSAJES -->
 
   @if (aviso) {
+
     <div
       class="fit-aviso mb-3"
       role="status"
     >
       {{ aviso }}
     </div>
+
+  }
+
+  <!-- CARGA DE CLIENTES -->
+
+  @if (cargandoClientes) {
+
+    <p
+      class="texto-secundario"
+      role="status"
+    >
+      Cargando clientes...
+    </p>
+
   }
 
   <!-- TARJETAS DE CLIENTES -->
@@ -144,7 +247,7 @@
 
         <article class="tarjeta ficha-cliente h-100">
 
-          <!-- IDENTIDAD -->
+          <!-- IDENTIDAD DEL CLIENTE -->
 
           <div class="d-flex align-items-center gap-3">
 
@@ -158,17 +261,18 @@
             <div class="flex-grow-1 min-width-0">
 
               <h2 class="fs-5 fw-bold mb-1">
-                {{ cliente.nombre }}
+                {{ cliente.nombreCompleto }}
               </h2>
 
               <p class="estado-cliente mb-0">
-                {{ estadoCliente(cliente) }}
+                Cliente vinculado
               </p>
 
             </div>
+
           </div>
 
-          <!-- ACCIONES -->
+          <!-- ACCIONES DEL CLIENTE -->
 
           <div class="d-flex flex-wrap gap-2 mt-3">
 
@@ -183,17 +287,20 @@
             <button
               type="button"
               class="btn fit-btn-primary"
-              (click)="abrirRutinas(cliente)"
+              disabled
+              title="Disponible cuando integremos las rutinas reales"
             >
               Ver rutinas
             </button>
 
-            <a
+            <button
+              type="button"
               class="btn fit-btn-primary"
-              [href]="destinoRutinas(cliente)"
+              disabled
+              title="Disponible cuando integremos las rutinas reales"
             >
               Asignar plan
-            </a>
+            </button>
 
             <button
               type="button"
@@ -205,27 +312,43 @@
 
           </div>
 
+          <p class="texto-secundario small mb-0">
+            Las rutinas estarán disponibles después
+            de su integración con la API.
+          </p>
+
         </article>
+
       </div>
 
     } @empty {
 
-      <div class="col-12">
-        <div class="tarjeta text-center py-4">
+      @if (!cargandoClientes && !aviso) {
 
-          @if (vinculados.length === 0) {
-            <p class="mb-0 texto-secundario">
-              Aún no hay clientes vinculados.
-            </p>
-          } @else {
-            <p class="mb-0 texto-secundario">
-              No se encontraron clientes.
-              Prueba con otro nombre.
-            </p>
-          }
+        <div class="col-12">
+
+          <div class="tarjeta text-center py-4">
+
+            @if (vinculados.length === 0) {
+
+              <p class="mb-0 texto-secundario">
+                Aún no hay clientes vinculados.
+              </p>
+
+            } @else {
+
+              <p class="mb-0 texto-secundario">
+                No se encontraron clientes.
+                Prueba con otro nombre.
+              </p>
+
+            }
+
+          </div>
 
         </div>
-      </div>
+
+      }
 
     }
 
@@ -233,7 +356,9 @@
 
 </main>
 
-<!-- DIÁLOGO: PERFIL DEL CLIENTE -->
+<!-- ==========================================
+     DIÁLOGO: PERFIL DEL CLIENTE
+     ========================================== -->
 
 <dialog
   #dialogPerfil
@@ -243,13 +368,15 @@
 
   @if (clienteActivo) {
 
-    <!-- Encabezado -->
+    <!-- ENCABEZADO -->
 
     <div
       class="d-flex justify-content-between
              align-items-start gap-3 mb-4"
     >
+
       <div>
+
         <p class="texto-secundario small mb-1">
           Información del cliente
         </p>
@@ -260,6 +387,7 @@
         >
           Perfil del cliente
         </h2>
+
       </div>
 
       <button
@@ -270,9 +398,10 @@
       >
         ×
       </button>
+
     </div>
 
-    <!-- Identidad -->
+    <!-- IDENTIDAD -->
 
     <div class="d-flex align-items-center gap-3 mb-4">
 
@@ -284,117 +413,234 @@
       </span>
 
       <div>
+
         <h3 class="fs-5 fw-bold mb-1">
-          {{ clienteActivo.nombre }}
+          {{ clienteActivo.nombreCompleto }}
         </h3>
 
         <p class="texto-secundario mb-0">
           Cliente vinculado
         </p>
+
       </div>
+
     </div>
 
-    <!-- Aviso -->
+    <!-- ESTADO DE CARGA -->
 
-    <div class="fit-aviso mb-4">
-      Datos de ejemplo del prototipo. La conexión con
-      el formulario de la app móvil está pendiente.
-    </div>
+    @if (cargandoPerfil) {
 
-    <!-- Entrenamiento -->
-
-    <section class="seccion-perfil mb-4">
-
-      <h3 class="fs-5 fw-bold mb-3">
-        Entrenamiento
-      </h3>
-
-      <dl class="row g-3 mb-0">
-
-        <div class="col-12 col-sm-6">
-          <dt>Objetivo</dt>
-          <dd>
-            {{ valorPerfil(perfilActivo?.objetivo) }}
-          </dd>
-        </div>
-
-        <div class="col-12 col-sm-6">
-          <dt>Experiencia</dt>
-          <dd>
-            {{ valorPerfil(perfilActivo?.experiencia) }}
-          </dd>
-        </div>
-
-        <div class="col-12 col-sm-6">
-          <dt>Días disponibles</dt>
-          <dd>
-            {{ valorPerfil(perfilActivo?.disponibilidad) }}
-          </dd>
-        </div>
-
-        <div class="col-12 col-sm-6">
-          <dt>Equipo disponible</dt>
-          <dd>
-            {{ valorPerfil(perfilActivo?.equipo) }}
-          </dd>
-        </div>
-
-      </dl>
-    </section>
-
-    <!-- Salud y limitaciones -->
-
-    <section class="seccion-perfil mb-4">
-
-      <h3 class="fs-5 fw-bold mb-3">
-        Lesiones y limitaciones declaradas
-      </h3>
-
-      <dl class="row g-3 mb-0">
-
-        <div class="col-12 col-sm-6">
-          <dt>Lesiones o molestias</dt>
-          <dd>
-            {{ valorPerfil(perfilActivo?.lesiones) }}
-          </dd>
-        </div>
-
-        <div class="col-12 col-sm-6">
-          <dt>Limitaciones para entrenar</dt>
-          <dd>
-            {{ valorPerfil(perfilActivo?.limitaciones) }}
-          </dd>
-        </div>
-
-      </dl>
-    </section>
-
-    <!-- Observaciones -->
-
-    <section class="seccion-perfil mb-4">
-
-      <h3 class="fs-5 fw-bold mb-3">
-        Observaciones del cliente
-      </h3>
-
-      <p class="texto-secundario mb-0">
-        {{ valorPerfil(perfilActivo?.observaciones) }}
-      </p>
-    </section>
-
-    <!-- Acciones -->
-
-    <div
-      class="d-flex flex-column flex-sm-row
-             justify-content-end gap-2"
-    >
-
-      <a
-        class="btn fit-btn-primary"
-        [href]="destinoRutinas(clienteActivo)"
+      <p
+        class="texto-secundario"
+        role="status"
       >
-        Asignar plan
-      </a>
+        Consultando perfil...
+      </p>
+
+    }
+
+    <!-- MENSAJES -->
+
+    @if (avisoPerfil) {
+
+      <div
+        class="fit-aviso mb-3"
+        role="status"
+      >
+        {{ avisoPerfil }}
+      </div>
+
+    }
+
+    <!-- DATOS REALES DEL PERFIL -->
+
+    @if (perfilActivo; as perfil) {
+
+      <!-- INFORMACIÓN GENERAL -->
+
+      <section class="seccion-perfil mb-4">
+
+        <h3 class="fs-5 fw-bold mb-3">
+          Información general
+        </h3>
+
+        <dl class="row g-3 mb-0">
+
+          <div class="col-12 col-sm-6">
+
+            <dt>Correo electrónico</dt>
+
+            <dd>
+              {{ perfil.correo }}
+            </dd>
+
+          </div>
+
+          <div class="col-12 col-sm-6">
+
+            <dt>Teléfono</dt>
+
+            <dd>
+              {{ valorPerfil(perfil.telefono) }}
+            </dd>
+
+          </div>
+
+          <div class="col-12 col-sm-6">
+
+            <dt>Fecha de nacimiento</dt>
+
+            <dd>
+              {{ valorPerfil(perfil.fechaNacimiento) }}
+            </dd>
+
+          </div>
+
+          <div class="col-12 col-sm-6">
+
+            <dt>Sexo</dt>
+
+            <dd>
+              {{ valorPerfil(perfil.sexo) }}
+            </dd>
+
+          </div>
+
+          <div class="col-12 col-sm-6">
+
+            <dt>Estatura</dt>
+
+            <dd>
+              {{ perfil.estaturaCm != null
+                ? perfil.estaturaCm + ' cm'
+                : 'Información no proporcionada' }}
+            </dd>
+
+          </div>
+
+          <div class="col-12 col-sm-6">
+
+            <dt>Peso</dt>
+
+            <dd>
+              {{ perfil.pesoKg != null
+                ? perfil.pesoKg + ' kg'
+                : 'Información no proporcionada' }}
+            </dd>
+
+          </div>
+
+        </dl>
+
+      </section>
+
+      <!-- ENTRENAMIENTO -->
+
+      <section class="seccion-perfil mb-4">
+
+        <h3 class="fs-5 fw-bold mb-3">
+          Entrenamiento
+        </h3>
+
+        <dl class="row g-3 mb-0">
+
+          <div class="col-12 col-sm-6">
+
+            <dt>Objetivo</dt>
+
+            <dd>
+              {{ valorPerfil(perfil.cuestionario?.objetivo) }}
+            </dd>
+
+          </div>
+
+          <div class="col-12 col-sm-6">
+
+            <dt>Experiencia</dt>
+
+            <dd>
+              {{ valorPerfil(perfil.cuestionario?.experiencia) }}
+            </dd>
+
+          </div>
+
+          <div class="col-12 col-sm-6">
+
+            <dt>Días disponibles</dt>
+
+            <dd>
+              {{ valorPerfil(perfil.cuestionario?.disponibilidad) }}
+            </dd>
+
+          </div>
+
+          <div class="col-12 col-sm-6">
+
+            <dt>Equipo disponible</dt>
+
+            <dd>
+              {{ valorPerfil(perfil.cuestionario?.equipo) }}
+            </dd>
+
+          </div>
+
+        </dl>
+
+      </section>
+
+      <!-- LESIONES Y LIMITACIONES -->
+
+      <section class="seccion-perfil mb-4">
+
+        <h3 class="fs-5 fw-bold mb-3">
+          Lesiones y limitaciones declaradas
+        </h3>
+
+        <dl class="row g-3 mb-0">
+
+          <div class="col-12 col-sm-6">
+
+            <dt>Lesiones o molestias</dt>
+
+            <dd>
+              {{ valorPerfil(perfil.cuestionario?.lesiones) }}
+            </dd>
+
+          </div>
+
+          <div class="col-12 col-sm-6">
+
+            <dt>Limitaciones para entrenar</dt>
+
+            <dd>
+              {{ valorPerfil(perfil.cuestionario?.limitaciones) }}
+            </dd>
+
+          </div>
+
+        </dl>
+
+      </section>
+
+      <!-- OBSERVACIONES -->
+
+      <section class="seccion-perfil mb-4">
+
+        <h3 class="fs-5 fw-bold mb-3">
+          Observaciones del cliente
+        </h3>
+
+        <p class="texto-secundario mb-0">
+          {{ valorPerfil(perfil.cuestionario?.observaciones) }}
+        </p>
+
+      </section>
+
+    }
+
+    <!-- ACCIÓN FINAL -->
+
+    <div class="d-flex justify-content-end">
 
       <button
         type="button"
@@ -407,228 +653,12 @@
     </div>
 
   }
+
 </dialog>
 
-<!-- DIÁLOGO: RUTINAS DEL CLIENTE -->
-
-<dialog
-  #dialogRutinas
-  class="fit-dialogo panel-rutinas"
-  aria-labelledby="nombre-cliente-panel"
->
-
-  @if (clienteActivo) {
-
-    <div
-      class="d-flex justify-content-between
-             align-items-start gap-3 mb-4"
-    >
-      <div>
-        <h2
-          id="nombre-cliente-panel"
-          class="fs-4 fw-bold mb-1"
-        >
-          {{ clienteActivo.nombre }}
-        </h2>
-
-        <p class="texto-secundario mb-0">
-          Planes asignados
-        </p>
-      </div>
-
-      <button
-        type="button"
-        class="fit-cerrar-dialogo"
-        aria-label="Cerrar panel"
-        (click)="cerrarRutinas()"
-      >
-        ×
-      </button>
-    </div>
-
-    <!-- Planes semanales -->
-
-    <div class="d-grid gap-3 mb-4">
-
-      @for (plan of planesActivos; track plan.id) {
-
-        <details
-          class="fit-plan-acordeon"
-          [open]="$first"
-        >
-          <summary class="fw-semibold">
-            <span>{{ plan.nombre }}</span>
-
-            @if (consultandoPendientes) {
-              <small
-                class="d-inline-block ms-2 texto-secundario fw-normal"
-                role="status"
-              >
-                Consultando sincronización…
-              </small>
-            } @else if (planPendiente(plan)) {
-              <small
-                class="d-inline-block ms-2 fit-pendiente fw-normal"
-                role="status"
-              >
-                Pendiente de sincronizar
-              </small>
-            }
-
-            <span
-              class="d-block small texto-secundario fw-normal mt-1"
-            >
-              {{ plan.dias.length }}
-              {{ plan.dias.length === 1 ? 'día' : 'días' }}
-            </span>
-          </summary>
-
-          <div class="p-3">
-
-            <div class="d-grid gap-2">
-
-              @for (dia of semana; track dia.id) {
-
-                @if (obtenerDia(plan, dia.id); as rutinaDia) {
-
-                  <details class="fit-dia-acordeon">
-                    <summary>
-                      {{ dia.nombre }} · {{ rutinaDia.nombre }}
-                    </summary>
-
-                    <ul class="fit-lista-ejercicios mt-2 mb-0">
-
-                      @for (
-                        ejercicio of rutinaDia.ejercicios;
-                        track $index
-                      ) {
-                        <li>
-                          {{ ejercicio.nombre }}
-                          · {{ ejercicio.series }}
-                          × {{ ejercicio.repeticiones }}
-                        </li>
-                      }
-
-                    </ul>
-                  </details>
-
-                } @else {
-
-                  <div class="fit-dia-descanso">
-                    {{ dia.nombre }} · Descanso
-                  </div>
-
-                }
-
-              }
-
-            </div>
-
-            <div class="d-flex flex-wrap gap-2 mt-3">
-
-              <a
-                class="btn fit-btn-secondary"
-                [href]="destinoRutinas(clienteActivo, true)"
-              >
-                Modificar rutina
-              </a>
-
-              <button
-                type="button"
-                class="btn fit-btn-danger"
-                (click)="pedirEliminar(clienteActivo, plan)"
-              >
-                Eliminar rutina
-              </button>
-
-            </div>
-
-          </div>
-
-        </details>
-
-      }
-
-    </div>
-
-    <!-- Rutinas individuales -->
-
-    @if (rutinasAnteriores.length > 0) {
-
-      <h3 class="fs-5 fw-bold mb-3">
-        Rutinas individuales
-      </h3>
-
-      <div class="d-grid gap-2 mb-4">
-
-        @for (
-          rutina of rutinasAnteriores;
-          track $index
-        ) {
-
-          <details class="fit-plan-acordeon">
-            <summary>
-              {{ rutina.nombre }}
-            </summary>
-
-            <ul class="fit-lista-ejercicios p-3 mb-0">
-
-              @for (
-                ejercicio of ejerciciosRutina(rutina);
-                track $index
-              ) {
-                <li>
-                  {{ ejercicio.nombre }}
-                  · {{ ejercicio.series }}
-                  × {{ ejercicio.repeticiones }}
-                </li>
-              }
-
-            </ul>
-          </details>
-
-        }
-
-      </div>
-
-    }
-
-    <!-- Sin rutinas -->
-
-    @if (
-      planesActivos.length === 0 &&
-      rutinasAnteriores.length === 0
-    ) {
-      <p class="texto-secundario">
-        Este cliente aún no tiene rutinas asignadas.
-      </p>
-    }
-
-    <!-- Mensajes -->
-
-    @if (avisoPanel) {
-      <div class="fit-aviso mb-3" role="status">
-        {{ avisoPanel }}
-      </div>
-    }
-
-    <!-- Acción final -->
-
-    <div class="d-flex justify-content-end">
-
-      <a
-        class="btn fit-btn-primary"
-        [href]="destinoRutinas(clienteActivo)"
-      >
-        Asignar plan semanal
-      </a>
-
-    </div>
-
-  }
-</dialog>
-
-<!--DIÁLOGO: CONFIRMAR ELIMINACIÓN -->
+<!-- ==========================================
+     DIÁLOGO: CONFIRMAR DESVINCULACIÓN
+     ========================================== -->
 
 <dialog
   #dialogConfirmar
@@ -640,9 +670,7 @@
     id="titulo-eliminar"
     class="fs-4 fw-bold mb-3"
   >
-    {{ pendienteEliminar?.plan
-      ? 'Eliminar rutina'
-      : 'Eliminar cliente' }}
+    Desvincular cliente
   </h2>
 
   <p class="texto-secundario mb-4">
@@ -658,6 +686,7 @@
       type="button"
       class="btn fit-btn-secondary"
       (click)="cancelarEliminar()"
+      [disabled]="procesandoEliminacion"
     >
       Cancelar
     </button>
@@ -666,10 +695,11 @@
       type="button"
       class="btn fit-btn-danger"
       (click)="confirmarEliminar()"
+      [disabled]="procesandoEliminacion"
     >
-      {{ pendienteEliminar?.plan
-        ? 'Eliminar rutina'
-        : 'Eliminar cliente' }}
+      {{ procesandoEliminacion
+        ? 'Desvinculando...'
+        : 'Desvincular cliente' }}
     </button>
 
   </div>

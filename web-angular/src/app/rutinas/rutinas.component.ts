@@ -1,40 +1,16 @@
-import {
-  Component,
-  OnInit,
-  OnDestroy,
-  ElementRef,
-  ViewChild,
-  inject
-} from '@angular/core';
-
+import { Component, OnInit, OnDestroy, ElementRef, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-
-import {
-  RouterLink,
-  ActivatedRoute,
-  ParamMap
-} from '@angular/router';
-
+import { RouterLink, ActivatedRoute, ParamMap } from '@angular/router';
 import { Subscription } from 'rxjs';
-
-import {
-  BorradorPlan,
-  ClientePlan,
-  DiaSemana,
-  DIAS_SEMANA,
-  EjercicioAsignado,
-  EjercicioCatalogo,
-  PlanSemanal
-} from './models/plan.model';
-
-import {
-  EjerciciosService,
-  DatosEjercicio
-} from './services/ejercicios.service';
-
+import { BorradorPlan, ClientePlan, DiaSemana, DIAS_SEMANA, EjercicioAsignado, EjercicioCatalogo, PlanSemanal } from './models/plan.model';
+import { EjerciciosService, DatosEjercicio } from './services/ejercicios.service';
 import { PlanesService } from './services/planes.service';
 import { BorradoresService } from './services/borradores.service';
+import { ClientesService } from '../clientes/services/clientes.service';
+import { ImagenesApiService } from './services/imagenes-api.service';
+import { EjerciciosApiService, DatosEjercicioApi } from './services/ejercicios-api.service';
+import { SincronizacionService } from '../core/sincronizacion.service';
 
 type ContenidoDia = {
   nombre: string;
@@ -56,17 +32,15 @@ export class RutinasComponent implements OnInit, OnDestroy {
   readonly ejerciciosService = inject(EjerciciosService);
   readonly planesService = inject(PlanesService);
   readonly borradoresService = inject(BorradoresService);
-
+  private readonly imagenesApiService = inject(ImagenesApiService);
+  private readonly ejerciciosApiService = inject(EjerciciosApiService);
+  private readonly clientesService = inject(ClientesService);
+  private readonly sincronizacionService = inject(SincronizacionService);
+  sincronizandoDatos = false;
   private readonly route = inject(ActivatedRoute);
-
   readonly semana = DIAS_SEMANA;
 
-  readonly clientes: ClientePlan[] = [
-    { id: 'diego', nombre: 'Diego Ruiz' },
-    { id: 'ana', nombre: 'Ana Torres' },
-    { id: 'sofia', nombre: 'Sofía Vega' }
-  ];
-
+  clientes: ClientePlan[] = [];
   readonly gruposMusculares = [
     'Glúteos',
     'Piernas',
@@ -78,9 +52,6 @@ export class RutinasComponent implements OnInit, OnDestroy {
     'Cuerpo completo',
     'Otro'
   ];
-
-  private readonly claveDesvinculados =
-    'fitregister-clientes-desvinculados-demo';
 
   // ESTADO DEL PLAN
 
@@ -110,6 +81,7 @@ export class RutinasComponent implements OnInit, OnDestroy {
   // SINCRONIZACIÓN SIMULADA
 
   planesPendientesIds = new Set<string>();
+  creacionesSinConfirmarIds = new Set<string>();
   consultandoPendientes = false;
   errorSincronizacion = false;
 
@@ -174,6 +146,30 @@ export class RutinasComponent implements OnInit, OnDestroy {
     try {
       await this.ejerciciosService.cargarCatalogo();
 
+      if (this.destruido) return;
+
+      // Consultamos los clientes vinculados a este entrenador.
+      try {
+        const clientesApi = await this.clientesService.listar();
+
+        if (this.destruido) return;
+
+        this.clientes = clientesApi.map(cliente => ({
+          id: String(cliente.id),
+          nombre: `${cliente.nombre} ${cliente.apellidos}`.trim()
+        }));
+      } catch (error) {
+        console.error('No se pudieron cargar los clientes:', error);
+        this.avisar(
+          'No se pudieron cargar los clientes vinculados. ' +
+          'Comprueba la conexión con la API.',
+          true
+        );
+      }
+      // Sincronizar cambios pendientes al iniciar la pantalla.
+      if (navigator.onLine && !this.destruido) {
+        await this.sincronizarYActualizarPlanes();
+      }
       if (this.destruido) return;
 
       this.firmaGuardada = JSON.stringify(
@@ -437,25 +433,7 @@ export class RutinasComponent implements OnInit, OnDestroy {
   // CLIENTES
 
   get clientesVinculados(): ClientePlan[] {
-    try {
-      const datos = JSON.parse(
-        localStorage.getItem(
-          this.claveDesvinculados
-        ) ?? '[]'
-      );
-
-      if (!Array.isArray(datos)) {
-        return [];
-      }
-
-      const desvinculados = new Set(datos);
-
-      return this.clientes.filter(
-        cliente => !desvinculados.has(cliente.id)
-      );
-    } catch {
-      return [];
-    }
+    return this.clientes;
   }
 
   get resultadosClientes(): ClientePlan[] {
@@ -477,7 +455,7 @@ export class RutinasComponent implements OnInit, OnDestroy {
     if (
       this.clienteSeleccionado &&
       this.busquedaCliente !==
-        this.clienteSeleccionado.nombre
+      this.clienteSeleccionado.nombre
     ) {
       this.clienteSeleccionado = null;
       this.planesGuardados = [];
@@ -545,11 +523,38 @@ export class RutinasComponent implements OnInit, OnDestroy {
       this.versionConsultaPendientes++;
       this.planesGuardados = [];
       this.planesPendientesIds = new Set();
+      this.creacionesSinConfirmarIds = new Set();
       this.consultandoPendientes = false;
       this.errorSincronizacion = false;
       return;
     }
 
+    // Consultar las rutinas de PostgreSQL si hay conexión.
+    if (navigator.onLine) {
+      try {
+        await this.planesService
+          .consultarRutinasRemotas(clienteId);
+
+      } catch (error) {
+        console.error(
+          'No se pudieron consultar las rutinas remotas:',
+          error
+        );
+
+        if (
+          !this.destruido &&
+          this.clienteSeleccionado?.id === clienteId
+        ) {
+          this.avisar(
+            'No se pudieron consultar las rutinas de la API. ' +
+            'Se mostrarán los planes disponibles localmente.',
+            true
+          );
+        }
+      }
+    }
+
+    // Consultar los planes almacenados localmente.
     const planes = await this.planesService.listar(
       clienteId
     );
@@ -562,6 +567,7 @@ export class RutinasComponent implements OnInit, OnDestroy {
     }
 
     this.planesGuardados = planes;
+
     await this.actualizarPlanesPendientes();
   }
 
@@ -580,6 +586,9 @@ export class RutinasComponent implements OnInit, OnDestroy {
         clienteId
       );
 
+      const sinConfirmar = await this.planesService
+        .creacionesSinConfirmar(clienteId);
+
       if (
         this.destruido ||
         version !== this.versionConsultaPendientes ||
@@ -589,6 +598,7 @@ export class RutinasComponent implements OnInit, OnDestroy {
       }
 
       this.planesPendientesIds = new Set(ids);
+      this.creacionesSinConfirmarIds = new Set(sinConfirmar);
       this.errorSincronizacion = false;
 
     } catch (error) {
@@ -603,6 +613,7 @@ export class RutinasComponent implements OnInit, OnDestroy {
       ) {
         this.errorSincronizacion = true;
         this.planesPendientesIds = new Set();
+        this.creacionesSinConfirmarIds = new Set();
 
         this.avisar(
           'No se pudo consultar la sincronización de los planes.',
@@ -624,16 +635,132 @@ export class RutinasComponent implements OnInit, OnDestroy {
     return this.planesPendientesIds.has(plan.id);
   }
 
-  private async sincronizarYActualizarPlanes():
-    Promise<void> {
+  planSinConfirmar(plan: PlanSemanal): boolean {
+    return this.creacionesSinConfirmarIds.has(plan.id);
+  }
 
-    // Únicamente sincronización SIMULADA
-    // dentro del navegador, mediante IndexedDB.
+  // Actualizar las referencias de los ejercicios sincronizados.
+  private async actualizarReferenciasEjercicios(): Promise<void> {
+    for (const dia of this.semana) {
+      const ejercicios =
+        this.rutinasPorDia[dia.id].ejercicios;
+      for (const ejercicio of ejercicios) {
+        const idOriginal = ejercicio.ejercicioId;
+        const actual = await this.ejerciciosService
+          .resolverEjercicio(idOriginal);
 
-    await this.planesService.sincronizarDemo();
+        if (this.destruido) return;
 
-    if (this.clienteSeleccionado && !this.destruido) {
-      await this.actualizarPlanesPendientes();
+        if (
+          actual &&
+          ejercicio.ejercicioId === idOriginal
+        ) {
+          ejercicio.ejercicioId = actual.id;
+        }
+      }
+    }
+    const seleccionado = this.ejercicioSeleccionado;
+    if (seleccionado) {
+      const actual = await this.ejerciciosService
+        .resolverEjercicio(seleccionado.id);
+
+      if (
+        !this.destruido &&
+        actual &&
+        this.ejercicioSeleccionado === seleccionado
+      ) {
+        this.ejercicioSeleccionado = actual;
+      }
+    }
+  }
+
+  private async sincronizarYActualizarPlanes(): Promise<void> {
+    if (
+      !navigator.onLine ||
+      this.destruido ||
+      this.sincronizandoDatos ||
+      this.guardando
+    ) {
+      return;
+    }
+    this.sincronizandoDatos = true;
+    try {
+      await this.sincronizacionService.sincronizar();
+      if (this.destruido) {
+        return;
+      }
+
+      // Actualizar las referencias del editor.
+      await this.actualizarReferenciasEjercicios();
+      // Actualizar el aviso del ejercicio sincronizado.
+      if (
+        !this.destruido &&
+        !this.mensajeError &&
+        (
+          this.mensaje ===
+          'Ejercicio guardado. Pendiente de sincronización.' ||
+          this.mensaje ===
+          'Cambios guardados. Pendientes de sincronización.'
+        ) &&
+        this.ejercicioSeleccionado &&
+        /^api:[1-9]\d*$/.test(this.ejercicioSeleccionado.id) &&
+        !this.ejercicioSeleccionado.pendiente
+      ) {
+        this.avisar('Ejercicio sincronizado correctamente.');
+      }
+
+      if (this.destruido) {
+        return;
+      }
+
+      const clienteId = this.clienteSeleccionado?.id;
+      const planId = this.planEnEdicion;
+      // Actualizar el identificador del plan abierto.
+      if (clienteId && planId) {
+        const idActualizado = await this.planesService
+          .resolverIdPlan(clienteId, planId);
+        if (
+          !this.destruido &&
+          this.clienteSeleccionado?.id === clienteId &&
+          this.planEnEdicion === planId
+        ) {
+          this.planEnEdicion = idActualizado;
+        }
+      }
+      // Actualizar las rutinas visibles.
+      // Actualizar las rutinas visibles.
+      if (this.clienteSeleccionado && !this.destruido) {
+
+        await this.cargarPlanes();
+
+        const plan = this.planesGuardados.find(
+          actual => actual.id === this.planEnEdicion
+        );
+
+        // Actualizar el aviso cuando la rutina esté sincronizada.
+        if (
+          !this.destruido &&
+          !this.mensajeError &&
+          !this.consultandoPendientes &&
+          !this.errorSincronizacion &&
+          this.mensaje.startsWith('Rutina guardada.') &&
+          plan &&
+          /^api:[1-9]\d*$/.test(plan.id) &&
+          !this.planPendiente(plan) &&
+          !this.planSinConfirmar(plan)
+        ) {
+          this.avisar(
+            'Rutina sincronizada correctamente.'
+          );
+        }
+      }
+    } catch (error) {
+      console.error(
+        'No se pudo completar la sincronización:',
+        error
+      );
+    } finally {
+      this.sincronizandoDatos = false;
     }
   }
 
@@ -653,16 +780,15 @@ export class RutinasComponent implements OnInit, OnDestroy {
 
   get resumenDias(): string {
     if (!this.diasSeleccionados.length) {
-      return 'Selecciona los días de entrenamiento.';
+      return 'Selecciona los días en los que recomiendas entrenar al cliente.';
     }
-
+    const cantidad = this.diasSeleccionados.length;
     if (!this.diasDescanso.length) {
-      return '7 días de entrenamiento.';
+      return '7 días de entrenamiento por semana.';
     }
-
     return (
-      `${this.diasSeleccionados.length} de entrenamiento. ` +
-      `Descanso: ${this.diasDescanso
+      `${cantidad} ${cantidad === 1 ? 'día' : 'días'} de entrenamiento por semana. ` +
+      `Descanso sugerido: ${this.diasDescanso
         .map(dia => dia.nombre)
         .join(', ')}.`
     );
@@ -773,10 +899,9 @@ export class RutinasComponent implements OnInit, OnDestroy {
     return (
       `Del ${this.formatoFecha(this.fechaInicio)} ` +
       `al ${this.formatoFecha(this.fechaFin)}. ` +
-      `Entrenamiento: ${
-        this.diasActivos.length
-          ? this.diasActivos.map(d => d.nombre).join(', ')
-          : 'Selecciona los días de entrenamiento'
+      `Días sugeridos: ${this.diasActivos.length
+        ? this.diasActivos.map(d => d.nombre).join(', ')
+        : 'Selecciona los días de entrenamiento'
       }.`
     );
   }
@@ -852,14 +977,27 @@ export class RutinasComponent implements OnInit, OnDestroy {
     const series = Number(this.series);
     const repeticiones = Number(this.repeticiones);
 
+    // Validar las series.
     if (
       !Number.isSafeInteger(series) ||
       series < 1 ||
-      !Number.isSafeInteger(repeticiones) ||
-      repeticiones < 1
+      series > 20
     ) {
       this.avisar(
-        'Las series y repeticiones deben ser enteros mayores que cero.',
+        'Las series deben ser números enteros entre 1 y 20.',
+        true
+      );
+      return;
+    }
+
+    // Validar las repeticiones.
+    if (
+      !Number.isSafeInteger(repeticiones) ||
+      repeticiones < 1 ||
+      repeticiones > 100
+    ) {
+      this.avisar(
+        'Las repeticiones deben ser números enteros entre 1 y 100.',
         true
       );
       return;
@@ -867,6 +1005,18 @@ export class RutinasComponent implements OnInit, OnDestroy {
 
     const lista =
       this.rutinasPorDia[this.diaActivo].ejercicios;
+
+    // Limitar la cantidad de ejercicios por día.
+    if (
+      this.indiceEdicion === null &&
+      lista.length >= 30
+    ) {
+      this.avisar(
+        'Puedes agregar un máximo de 30 ejercicios por día.',
+        true
+      );
+      return;
+    }
 
     const anterior = this.indiceEdicion !== null
       ? lista[this.indiceEdicion]
@@ -1010,8 +1160,8 @@ export class RutinasComponent implements OnInit, OnDestroy {
       this.previewEjercicio =
         this.editandoEjercicioId
           ? this.ejerciciosService.obtenerPorId(
-              this.editandoEjercicioId
-            )?.imagen ?? ''
+            this.editandoEjercicioId
+          )?.imagen ?? ''
           : '';
 
       return;
@@ -1025,7 +1175,7 @@ export class RutinasComponent implements OnInit, OnDestroy {
 
     if (
       !formatos.includes(archivo.type) ||
-      archivo.size > 5 * 1024 * 1024 ||
+      archivo.size > 3 * 1024 * 1024 ||
       archivo.size === 0
     ) {
       this.imagenEjercicio = null;
@@ -1034,12 +1184,12 @@ export class RutinasComponent implements OnInit, OnDestroy {
       this.previewEjercicio =
         this.editandoEjercicioId
           ? this.ejerciciosService.obtenerPorId(
-              this.editandoEjercicioId
-            )?.imagen ?? ''
+            this.editandoEjercicioId
+          )?.imagen ?? ''
           : '';
 
       this.mensajeEjercicio =
-        'Selecciona una imagen JPG, PNG o WebP de hasta 5 MB.';
+        'Selecciona una imagen JPG, PNG o WebP de hasta 3 MB.';
 
       this.errorEjercicio = true;
       return;
@@ -1076,8 +1226,99 @@ export class RutinasComponent implements OnInit, OnDestroy {
       const eraEdicion =
         this.editandoEjercicioId !== null;
 
-      const ejercicio =
-        await this.ejerciciosService.guardar(datos);
+      const esRemoto =
+        this.editandoEjercicioId?.startsWith('api:') ?? false;
+
+      const esLocal = eraEdicion && !esRemoto;
+
+      if (esRemoto && !navigator.onLine) {
+        throw new Error(
+          'Necesitas conexión para editar este ejercicio.'
+        );
+      }
+
+      let ejercicio;
+      let mensaje: string;
+
+      // Guardado local de ejercicios pendientes u offline.
+      if (esLocal || !navigator.onLine) {
+
+        ejercicio = await this.ejerciciosService.guardar(datos);
+
+        mensaje = eraEdicion
+          ? 'Cambios guardados. Pendientes de sincronización.'
+          : 'Ejercicio guardado. Pendiente de sincronización.';
+
+      } else {
+
+        const datosApi: DatosEjercicioApi = {
+          nombre: datos.nombre.trim(),
+          grupoMuscular: datos.grupoMuscular.trim(),
+          instrucciones: instrucciones.join('\n')
+        };
+
+        // Validar antes de subir la imagen.
+        if (
+          datosApi.nombre.length < 2 ||
+          datosApi.nombre.length > 80
+        ) {
+          throw new Error(
+            'El nombre debe tener entre 2 y 80 caracteres.'
+          );
+        }
+
+        if (
+          datosApi.grupoMuscular.length < 2 ||
+          datosApi.grupoMuscular.length > 50
+        ) {
+          throw new Error('Selecciona un grupo muscular válido.');
+        }
+
+        if (
+          !datosApi.instrucciones ||
+          datosApi.instrucciones.length > 2000
+        ) {
+          throw new Error(
+            'Escribe instrucciones válidas de hasta 2000 caracteres.'
+          );
+        }
+
+        if (!eraEdicion && !this.imagenEjercicio) {
+          throw new Error('Selecciona una imagen.');
+        }
+
+        // Subir la imagen a Cloudinary.
+        if (this.imagenEjercicio) {
+
+          const imagen = await this.imagenesApiService
+            .subirImagen(this.imagenEjercicio);
+
+          datosApi.imagenUrl = imagen.imagenUrl;
+          datosApi.imagenPublicId = imagen.imagenPublicId;
+        }
+
+        // Guardar el ejercicio en PostgreSQL.
+        const respuesta = esRemoto
+          ? await this.ejerciciosApiService.editar(
+            Number(this.editandoEjercicioId!.replace('api:', '')),
+            datosApi
+          )
+          : await this.ejerciciosApiService.crear(datosApi);
+
+        ejercicio = this.ejerciciosService
+          .convertirEjercicioApi(respuesta);
+
+        mensaje = eraEdicion
+          ? 'Ejercicio actualizado correctamente.'
+          : 'Ejercicio agregado al catálogo correctamente.';
+
+        // Actualizar el catálogo y su caché.
+        try {
+          await this.ejerciciosService.cargarCatalogo();
+        } catch {
+          mensaje += ' No se pudo actualizar el catálogo.';
+        }
+      }
 
       this.dialogoEjercicio?.nativeElement.close();
       this.limpiarFormularioEjercicio();
@@ -1085,13 +1326,10 @@ export class RutinasComponent implements OnInit, OnDestroy {
       this.ejercicioSeleccionado = ejercicio;
       this.busquedaEjercicio = ejercicio.nombre;
 
-      this.avisar(
-        eraEdicion
-          ? 'Ejercicio actualizado y guardado localmente.'
-          : 'Ejercicio agregado al catálogo local.'
-      );
+      this.avisar(mensaje);
 
     } catch (error) {
+
       this.mensajeEjercicio = this.textoError(
         error,
         'No se pudo guardar el ejercicio.'
@@ -1110,11 +1348,28 @@ export class RutinasComponent implements OnInit, OnDestroy {
     if (
       !ejercicio ||
       !ejercicio.propio ||
-      ejercicio.archivado ||
-      !ejercicio.revision
+      ejercicio.archivado
     ) {
       this.avisar(
         'Solo puedes retirar ejercicios propios.',
+        true
+      );
+      return;
+    }
+
+    const esRemoto = ejercicio.id.startsWith('api:');
+
+    if (esRemoto && !navigator.onLine) {
+      this.avisar(
+        'Necesitas conexión para retirar este ejercicio.',
+        true
+      );
+      return;
+    }
+
+    if (!esRemoto && !ejercicio.revision) {
+      this.avisar(
+        'No se pudo comprobar la revisión del ejercicio.',
         true
       );
       return;
@@ -1128,12 +1383,34 @@ export class RutinasComponent implements OnInit, OnDestroy {
     if (!confirmado) return;
 
     try {
-      await this.ejerciciosService.archivar(
-        ejercicio.id,
-        ejercicio.revision
-      );
+
+      if (esRemoto) {
+        // Archivar ejercicio en PostgreSQL.
+        const idApi = Number(
+          ejercicio.id.replace('api:', '')
+        );
+
+        await this.ejerciciosApiService.archivar(idApi);
+
+      } else {
+        // Archivar ejercicio en IndexedDB.
+        await this.ejerciciosService.archivar(
+          ejercicio.id,
+          ejercicio.revision!
+        );
+      }
 
       this.limpiarEjercicio();
+
+      try {
+        await this.ejerciciosService.cargarCatalogo();
+      } catch {
+        this.avisar(
+          'Ejercicio retirado, pero no se pudo actualizar el catálogo.',
+          true
+        );
+        return;
+      }
 
       this.avisar(
         'Ejercicio retirado del catálogo. ' +
@@ -1152,9 +1429,11 @@ export class RutinasComponent implements OnInit, OnDestroy {
   }
 
   // GUARDAR PLANES
-
   async guardarPlan(): Promise<void> {
-    if (this.guardando) return;
+
+    if (this.guardando || this.sincronizandoDatos) {
+      return;
+    }
 
     if (
       !this.clienteSeleccionado ||
@@ -1170,6 +1449,8 @@ export class RutinasComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const clienteId = this.clienteSeleccionado.id;
+
     const dias = this.diasActivos.map(dia => ({
       dia: dia.id,
       nombre: this.rutinasPorDia[dia.id].nombre,
@@ -1180,29 +1461,56 @@ export class RutinasComponent implements OnInit, OnDestroy {
 
     this.guardando = true;
 
+    let guardadoLocal = false;
+
     try {
+
+      // Recuperar el identificador actualizado de la rutina.
+      const planId = this.planEnEdicion
+        ? await this.planesService.resolverIdPlan(
+          clienteId,
+          this.planEnEdicion
+        )
+        : undefined;
+
+      const esEdicion = planId !== undefined;
+
+      // Confirmar la asignación de una rutina nueva.
+      if (!esEdicion) {
+
+        const confirmado = confirm(
+          '¿Quieres asignar esta rutina al cliente? ' +
+          'Cuando se sincronice, si tiene una rutina activa, ' +
+          'esta pasará a estar finalizada.'
+        );
+
+        if (!confirmado) return;
+      }
+
+      const datos = {
+        id: planId,
+        nombre: this.nombrePlan,
+        fechaInicio: this.fechaInicio,
+        fechaFin: this.fechaFin,
+        dias
+      };
+
+      // Guardar primero en el dispositivo.
       const plan = await this.planesService.guardar(
-        this.clienteSeleccionado.id,
-        {
-          id: this.planEnEdicion ?? undefined,
-          nombre: this.nombrePlan,
-          fechaInicio: this.fechaInicio,
-          fechaFin: this.fechaFin,
-          dias
-        }
+        clienteId,
+        datos
       );
-
+      guardadoLocal = true;
       this.planEnEdicion = plan.id;
-
-      await this.cargarPlanes();
       await this.marcarLimpio();
+      await this.cargarPlanes();
 
       this.avisar(
-        'Plan guardado localmente. ' +
-        'Todavía no está sincronizado con la API.'
+        'Rutina guardada. Se sincronizará cuando recuperes ' +
+        'la conexión a internet.'
       );
-
     } catch (error) {
+
       this.avisar(
         this.textoError(
           error,
@@ -1210,14 +1518,138 @@ export class RutinasComponent implements OnInit, OnDestroy {
         ),
         true
       );
+    } finally {
 
+      this.guardando = false;
+    }
+    // Intentar sincronizar inmediatamente si hay conexión.
+    // Intentar sincronizar inmediatamente si hay conexión.
+    if (
+      guardadoLocal &&
+      navigator.onLine &&
+      !this.destruido
+    ) {
+      try {
+
+        await this.sincronizarYActualizarPlanes();
+
+        if (
+          this.destruido ||
+          this.clienteSeleccionado?.id !== clienteId
+        ) {
+          return;
+        }
+
+        const planId = this.planEnEdicion;
+
+        const planes = await this.planesService
+          .listar(clienteId);
+
+        const pendientes = await this.planesService
+          .planesPendientes(clienteId);
+
+        if (
+          this.destruido ||
+          this.clienteSeleccionado?.id !== clienteId ||
+          this.planEnEdicion !== planId
+        ) {
+          return;
+        }
+
+        const sincronizado =
+          planId !== null &&
+          /^api:[1-9]\d*$/.test(planId) &&
+          planes.some(plan => plan.id === planId) &&
+          !pendientes.includes(planId);
+
+        this.avisar(
+          sincronizado
+            ? 'Rutina guardada correctamente.'
+            : 'Rutina guardada. Pendiente de sincronización.'
+        );
+
+      } catch (error) {
+
+        console.error(
+          'No se pudo verificar la sincronización:',
+          error
+        );
+
+        if (!this.destruido) {
+          this.avisar(
+            'Rutina guardada localmente. ' +
+            'No se pudo verificar su sincronización.'
+          );
+        }
+      }
+    }
+  }
+
+  // ARCHIVAR PLAN
+  // ARCHIVAR PLAN
+  async archivarPlan(plan: PlanSemanal): Promise<void> {
+    if (
+      this.guardando ||
+      this.cargando ||
+      this.sincronizandoDatos
+    ) {
+      return;
+    }
+    const clienteId = this.clienteSeleccionado?.id;
+    if (!clienteId) return;
+    const confirmado = confirm(
+      `¿Quieres archivar «${plan.nombre}»? ` +
+      'El historial de entrenamiento se conservará.'
+    );
+    if (!confirmado) return;
+    this.guardando = true;
+    let archivadoLocal = false;
+    try {
+      // Recuperar el identificador actualizado.
+      const planId = await this.planesService
+        .resolverIdPlan(clienteId, plan.id);
+      // Registrar el archivado localmente.
+      await this.planesService.eliminar(
+        clienteId,
+        planId
+      );
+      archivadoLocal = true;
+      if (this.clienteSeleccionado?.id === clienteId) {
+        if (
+          this.planEnEdicion === plan.id ||
+          this.planEnEdicion === planId
+        ) {
+          this.reiniciarFormulario();
+          await this.marcarLimpio();
+        }
+        await this.cargarPlanes();
+      }
+      this.avisar(
+        'Rutina retirada de la lista local. ' +
+        'Archivado pendiente de sincronización.'
+      );
+    } catch (error) {
+      this.avisar(
+        this.textoError(
+          error,
+          'No se pudo archivar la rutina.'
+        ),
+        true
+      );
     } finally {
       this.guardando = false;
+    }
+    // Intentar sincronizar si hay conexión.
+    if (
+      archivadoLocal &&
+      navigator.onLine &&
+      !this.destruido
+    ) {
+      await this.sincronizarYActualizarPlanes();
     }
   }
 
   // ABRIR PLAN EXISTENTE
-
   async abrirPlan(plan: PlanSemanal): Promise<void> {
     if (
       this.hayCambios() &&
@@ -1268,27 +1700,21 @@ export class RutinasComponent implements OnInit, OnDestroy {
     ) {
       return;
     }
-
     this.reiniciarFormulario();
     await this.marcarLimpio();
-
     this.avisar(
       'Puedes comenzar un nuevo plan semanal.'
     );
   }
-
   private reiniciarFormulario(): void {
     this.nombrePlan = '';
     this.fechaInicio = '';
     this.fechaFin = '';
     this.diasSeleccionados = [];
     this.diaActivo = '';
-
     this.rutinasPorDia = this.crearRutinasVacias();
-
     this.busquedaEjercicio = '';
     this.planEnEdicion = null;
-
     this.limpiarEjercicio();
   }
 
@@ -1300,15 +1726,11 @@ export class RutinasComponent implements OnInit, OnDestroy {
     if (this.temporizadorBorrador) {
       clearTimeout(this.temporizadorBorrador);
     }
-
     const version = ++this.versionBorrador;
-
     this.temporizadorBorrador = setTimeout(() => {
       if (version !== this.versionBorrador) return;
       if (!this.hayCambios()) return;
-
       this.mensajeBorrador = 'Guardando borrador…';
-
       void this.borradoresService.guardar(
         this.obtenerEstado()
       ).then(() => {
@@ -1318,7 +1740,6 @@ export class RutinasComponent implements OnInit, OnDestroy {
         }
       }).catch(error => {
         console.error(error);
-
         if (version === this.versionBorrador) {
           this.mensajeBorrador =
             'No se pudo guardar el borrador.';
@@ -1350,7 +1771,6 @@ export class RutinasComponent implements OnInit, OnDestroy {
 
   private hayCambios(): boolean {
     const actual = this.obtenerEstado();
-
     const tieneContenido = Boolean(
       actual.nombre.trim() ||
       actual.fechaInicio ||
@@ -1362,7 +1782,6 @@ export class RutinasComponent implements OnInit, OnDestroy {
           rutina.ejercicios.length
       )
     );
-
     return (
       tieneContenido &&
       JSON.stringify(actual) !== this.firmaGuardada
@@ -1370,17 +1789,13 @@ export class RutinasComponent implements OnInit, OnDestroy {
   }
 
   // RECUPERAR BORRADOR
-
   async recuperarBorrador(): Promise<void> {
     if (!this.borradorDisponible) return;
-
     const borrador = this.borradorDisponible;
-
     this.restaurando = true;
-
     try {
-      this.reiniciarFormulario();
 
+      this.reiniciarFormulario();
       this.clienteSeleccionado =
         this.clientesVinculados.find(
           cliente => cliente.id === borrador.clienteId
@@ -1389,41 +1804,32 @@ export class RutinasComponent implements OnInit, OnDestroy {
       this.busquedaCliente =
         this.clienteSeleccionado?.nombre ??
         borrador.busquedaCliente;
-
       this.planEnEdicion = borrador.planId;
       this.nombrePlan = borrador.nombre;
       this.fechaInicio = borrador.fechaInicio;
       this.fechaFin = borrador.fechaFin;
       this.diasSeleccionados = [...borrador.dias];
-
       this.rutinasPorDia = {
         ...this.crearRutinasVacias(),
         ...structuredClone(borrador.rutinas)
-      };
 
+      };
       this.diaActivo = borrador.diaActivo;
       this.busquedaEjercicio = borrador.busquedaEjercicio;
-
       this.ejercicioSeleccionado = borrador.ejercicioId
         ? this.ejerciciosService.obtenerPorId(
-            borrador.ejercicioId
-          ) ?? null
+          borrador.ejercicioId
+        ) ?? null
         : null;
-
       this.indiceEdicion = borrador.indiceEdicion;
-
       this.series = borrador.series
         ? Number(borrador.series)
         : null;
-
       this.repeticiones = borrador.repeticiones
         ? Number(borrador.repeticiones)
         : null;
-
       await this.cargarPlanes();
-
       this.borradorDisponible = null;
-
       this.avisar(
         'Recuperamos tu borrador. ' +
         'Puedes continuar editándolo.'
@@ -1435,23 +1841,17 @@ export class RutinasComponent implements OnInit, OnDestroy {
   }
 
   // DESCARTAR BORRADOR
-
   async descartarBorrador(): Promise<void> {
     try {
       this.versionBorrador++;
-
       if (this.temporizadorBorrador) {
         clearTimeout(this.temporizadorBorrador);
         this.temporizadorBorrador = null;
       }
-
       await this.borradoresService.eliminar();
-
       this.borradorDisponible = null;
       this.mensajeBorrador = '';
-
       this.avisar('Borrador descartado.');
-
     } catch (error) {
       this.avisar(
         this.textoError(
@@ -1464,22 +1864,17 @@ export class RutinasComponent implements OnInit, OnDestroy {
   }
 
   // MARCAR ESTADO COMO GUARDADO
-
   private async marcarLimpio(): Promise<void> {
     this.versionBorrador++;
-
     if (this.temporizadorBorrador) {
       clearTimeout(this.temporizadorBorrador);
       this.temporizadorBorrador = null;
     }
-
     this.firmaGuardada = JSON.stringify(
       this.obtenerEstado()
     );
-
     this.mensajeBorrador = '';
     this.borradorDisponible = null;
-
     await this.borradoresService.eliminar();
   }
 }

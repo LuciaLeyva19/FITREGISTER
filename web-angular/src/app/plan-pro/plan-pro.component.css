@@ -42,11 +42,9 @@
 
 .destacada-pro {
   border-color: var(--pro-acento);
-  background: linear-gradient(
-    145deg,
-    #133537,
-    #171f2a 70%
-  );
+  background: linear-gradient(145deg,
+      #133537,
+      #171f2a 70%);
 }
 
 /*PRECIOS */
@@ -159,8 +157,7 @@
   cursor: default;
 }
 
-.pantalla-pro
-:is(button, input, select, a):focus-visible {
+.pantalla-pro:is(button, input, select, a):focus-visible {
   outline: 2px solid var(--pro-acento);
   outline-offset: 3px;
 }
@@ -177,7 +174,7 @@
   display: none;
 }
 
-.plantillas-pro > a {
+.plantillas-pro>a {
   display: inline-block;
   margin-top: 14px;
 }

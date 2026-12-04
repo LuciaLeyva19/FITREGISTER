@@ -1,7 +1,11 @@
-/*FITREGISTER - Estilos globales */
+
+/* ==========================================
+   FITREGISTER - ESTILOS GLOBALES
+   ========================================== */
 
 :root {
   color-scheme: dark;
+
   --fondo: #0d121a;
   --superficie: #171e29;
   --borde: #263242;
@@ -14,8 +18,14 @@
   box-sizing: border-box;
 }
 
+html,
 body {
+  width: 100%;
+  min-width: 320px;
   margin: 0;
+}
+
+body {
   min-height: 100vh;
   background: var(--fondo);
   color: var(--texto);
@@ -36,7 +46,14 @@ a {
   outline-offset: 3px;
 }
 
-/* Estructura principal de Angular */
+/* ==========================================
+   ESTRUCTURA PRINCIPAL DE ANGULAR
+   ========================================== */
+
+app-root {
+  width: 100%;
+  min-width: 0;
+}
 
 body:has(.encabezado) app-root {
   display: grid;
@@ -45,13 +62,13 @@ body:has(.encabezado) app-root {
   min-height: 100vh;
 }
 
-/* Evita que router-outlet ocupe una celda del Grid */
 router-outlet {
   display: none;
 }
 
-/* Coloca el componente Inicio en el área principal */
-app-home {
+app-home,
+app-clientes,
+app-rutinas {
   display: block;
   grid-column: 2;
   grid-row: 2;
@@ -59,22 +76,26 @@ app-home {
   width: 100%;
 }
 
-/* El contenido ya está dentro de app-home */
 app-home .contenido {
   grid-area: auto;
   width: 100%;
   min-width: 0;
 }
 
-/* Encabezado superior*/
+/* ==========================================
+   ENCABEZADO
+   ========================================== */
 
 .encabezado {
   grid-area: 1 / 2;
   display: flex;
-  justify-content: flex-end;
   align-items: center;
+  justify-content: flex-end;
+  gap: 15px;
+  min-width: 0;
   padding: 10px 28px;
   border-bottom: 1px solid var(--borde);
+
   background: linear-gradient(
     110deg,
     #18222f,
@@ -82,13 +103,16 @@ app-home .contenido {
   );
 }
 
-/*Menú lateral */
+/* ==========================================
+   MENÚ LATERAL
+   ========================================== */
 
 .menu {
   grid-area: 1 / 1 / 3 / 2;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
   padding: 20px 15px;
   border-right: 1px solid var(--borde);
   background: #10151e;
@@ -98,6 +122,7 @@ app-home .contenido {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: 44px;
   padding: 11px 13px;
   border-radius: 13px;
   text-decoration: none;
@@ -106,6 +131,10 @@ app-home .contenido {
 .menu > a:hover,
 .menu > a.active {
   background: #183e38;
+}
+
+.menu > a.active {
+  color: #f3f6fb;
 }
 
 .menu > a span {
@@ -130,13 +159,16 @@ app-home .contenido {
   color: var(--menta);
 }
 
-/* Tarjeta de migración en el menú */
+/* ==========================================
+   TARJETA DEL PLAN PRO
+   ========================================== */
 
 .menu-pro {
   margin-top: auto;
   padding: 16px;
   border: 1px solid #205047;
   border-radius: 17px;
+
   background: linear-gradient(
     140deg,
     #123b3b,
@@ -155,7 +187,9 @@ app-home .contenido {
   font-size: 30px;
 }
 
-/* Perfil del entrenador */
+/* ==========================================
+   PERFIL DEL ENTRENADOR
+   ========================================== */
 
 .perfil {
   display: flex;
@@ -199,7 +233,9 @@ app-home .contenido {
   padding: 8px;
 }
 
-/* Contenido principal */
+/* ==========================================
+   CONTENIDO PRINCIPAL
+   ========================================== */
 
 .contenido {
   min-width: 0;
@@ -213,7 +249,9 @@ h1 {
   letter-spacing: -0.03em;
 }
 
-/* Panel de inicio*/
+/* ==========================================
+   PANEL DE INICIO
+   ========================================== */
 
 .portada {
   position: relative;
@@ -232,6 +270,7 @@ h1 {
   top: 0;
   height: 220px;
   width: 60%;
+
   background:
     linear-gradient(
       90deg,
@@ -261,7 +300,9 @@ h1 {
   max-width: 65ch;
 }
 
-/* Resumen y métricas */
+/* ==========================================
+   RESUMEN Y MÉTRICAS
+   ========================================== */
 
 .resumen {
   display: grid;
@@ -336,26 +377,77 @@ h1 {
   text-decoration: none;
 }
 
-/*Login y registro */
+/* ==========================================
+   LOGIN Y REGISTRO
+   ========================================== */
+
+/* Imagen de fondo en toda la pantalla */
 
 .acceso {
+  position: relative;
+  isolation: isolate;
   display: grid;
-  grid-template-columns:
-    minmax(0, 1fr)
-    minmax(0, 1fr);
-  min-height: 100vh;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-height: 100dvh;
   background: #10151d;
 }
 
-.acceso-formulario {
-  display: grid;
-  place-items: center;
-  padding: clamp(24px, 6vw, 80px);
+/* La fotografía ocupa todo el fondo */
+
+.foto-acceso {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+
+  background-image:
+    linear-gradient(
+      90deg,
+      #10151d 0%,
+      rgba(16, 21, 29, 0.97) 24%,
+      rgba(16, 21, 29, 0.75) 43%,
+      rgba(16, 21, 29, 0.12) 72%,
+      rgba(16, 21, 29, 0.04) 100%
+    ),
+    url("/assets/img/mancuernas.png");
+
+  background-position:
+    center center,
+    center center;
+
+  background-size:
+    cover,
+    cover;
+
+  background-repeat: no-repeat;
 }
 
-.contenido-acceso {
-  width: min(100%, 410px);
+/* Formulario situado a la izquierda */
+
+.acceso-formulario {
+  position: relative;
+  z-index: 1;
+
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+
+  width: 50%;
+  min-height: 100dvh;
+
+  padding: 48px clamp(28px, 5vw, 80px);
 }
+
+/* Contenedor del formulario */
+
+.contenido-acceso {
+  width: 100%;
+  max-width: 410px;
+}
+
+/* Logotipo */
 
 .marca-acceso {
   margin: 0 0 36px;
@@ -367,10 +459,20 @@ h1 {
   color: var(--menta);
 }
 
+/* Título y descripción */
+
+.contenido-acceso h1 {
+  margin: 0;
+  font-size: clamp(36px, 3.5vw, 52px);
+  line-height: 1.12;
+}
+
 .texto-secundario,
 .cuenta-prueba {
   color: var(--secundario);
 }
+
+/* Formulario */
 
 .acceso form {
   display: grid;
@@ -397,10 +499,11 @@ h1 {
   color: white;
 }
 
+/* Campo de contraseña */
+
 .campo-contrasena {
   display: grid;
-  grid-template-columns:
-    minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
 }
 
@@ -413,7 +516,10 @@ h1 {
   cursor: pointer;
 }
 
+/* Botón de acceso */
+
 .boton-entrar {
+  width: 100%;
   min-height: 48px;
   background: var(--menta);
   color: #10151d;
@@ -421,6 +527,11 @@ h1 {
   border-radius: 10px;
   font-weight: 750;
   cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.boton-entrar:not(:disabled):hover {
+  background: #1ccca7;
 }
 
 .boton-entrar:disabled {
@@ -428,16 +539,7 @@ h1 {
   cursor: not-allowed;
 }
 
-.foto-acceso {
-  background:
-    linear-gradient(
-      0deg,
-      #10151d55,
-      #10151d88
-    ),
-    url("/assets/img/mancuernas.png")
-    center / cover;
-}
+/* Enlace a registro/login */
 
 .enlace-acceso {
   margin: 25px 0;
@@ -446,6 +548,8 @@ h1 {
 .enlace-acceso a {
   color: var(--menta);
 }
+
+/* Estilos conservados para cuenta de prueba */
 
 .cuenta-prueba {
   background: #1b2732;
@@ -459,57 +563,20 @@ h1 {
   margin: 7px 0;
 }
 
+/* Mensajes de error */
+
 .error {
   color: #fca5a5;
   min-height: 16px;
 }
 
-
-@media (max-width: 800px) {
-
-  body:has(.encabezado) app-root {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto auto 1fr;
-  }
-
-  .encabezado {
-    grid-area: 1 / 1;
-  }
-
-  .menu {
-    grid-area: 2 / 1;
-    flex-direction: row;
-    overflow-x: auto;
-  }
-
-  .menu > a {
-    white-space: nowrap;
-  }
-
-  .menu-pro {
-    display: none;
-  }
-
-  app-home {
-    grid-column: 1;
-    grid-row: 3;
-  }
-
-  .resumen {
-    grid-template-columns: 1fr;
-  }
-
-  .acceso {
-    grid-template-columns: 1fr;
-  }
-
-  .foto-acceso {
-    display: none;
-  }
+.acceso .error {
+  margin: 0;
 }
 
-
-/* Colores originales de la PWA */
+/* ==========================================
+   COLORES ORIGINALES DE LA PWA
+   ========================================== */
 
 :root {
   --bs-body-bg: #0d121a;
@@ -522,62 +589,9 @@ h1 {
   --fit-texto: #f3f6fb;
 }
 
-/* Evitar desbordamiento horizontal */
-
-html,
-body {
-  width: 100%;
-  min-width: 320px;
-  margin: 0;
-}
-
-app-root {
-  width: 100%;
-  min-width: 0;
-}
-
-router-outlet {
-  display: none;
-}
-
-/* Componentes principales de Angular */
-
-app-home,
-app-clientes,
-app-rutinas {
-  display: block;
-  grid-column: 2;
-  grid-row: 2;
-  min-width: 0;
-  width: 100%;
-}
-
-/* Encabezado */
-
-.encabezado {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 15px;
-  min-width: 0;
-}
-
-/* Menú lateral */
-
-.menu {
-  min-width: 0;
-}
-
-.menu > a {
-  min-height: 44px;
-}
-
-.menu > a.active {
-  background: #183e38;
-  color: #f3f6fb;
-}
-
-/* Botón de navegación móvil */
+/* ==========================================
+   BOTÓN DEL MENÚ MÓVIL
+   ========================================== */
 
 .boton-menu-movil {
   display: none;
@@ -595,14 +609,35 @@ app-rutinas {
   color: #24e6bd;
 }
 
-/* Pantallas pequeñas */
+/* ==========================================
+   MENÚ DE ESCRITORIO Y MÓVIL
+   ========================================== */
+
+.menu-escritorio {
+  display: flex;
+}
+
+.fit-offcanvas {
+  display: none;
+}
+
+.fit-offcanvas-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1040;
+  background: rgba(0, 0, 0, 0.65);
+}
+
+/* ==========================================
+   DISEÑO RESPONSIVO GENERAL
+   ========================================== */
 
 @media (max-width: 800px) {
 
   body:has(.encabezado) app-root {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto;
+    grid-template-rows: auto minmax(0, 1fr);
     min-height: 100dvh;
   }
 
@@ -613,14 +648,6 @@ app-rutinas {
     padding: 12px 16px;
   }
 
-  .boton-menu-movil {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  /* Menú cerrado */
-
   .menu {
     display: none;
     grid-column: 1;
@@ -629,15 +656,6 @@ app-rutinas {
     border-right: none;
     border-bottom: 1px solid #263242;
     padding: 15px;
-  }
-
-  /* Menú abierto */
-
-  .menu.mobile-open {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    overflow: visible;
   }
 
   .menu > a {
@@ -653,7 +671,44 @@ app-rutinas {
     display: none;
   }
 
-  /* Contenido */
+  .resumen {
+    grid-template-columns: 1fr;
+  }
+
+  /* Login y registro en celular */
+
+  .acceso {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .acceso-formulario {
+    width: 100%;
+    min-height: 100dvh;
+    align-items: center;
+    justify-content: center;
+    padding: 36px 20px;
+  }
+
+  .contenido-acceso {
+    max-width: 410px;
+  }
+
+  .foto-acceso {
+    display: block;
+
+    background-image:
+      linear-gradient(
+        90deg,
+        rgba(16, 21, 29, 0.96),
+        rgba(16, 21, 29, 0.87)
+      ),
+      url("/assets/img/mancuernas.png");
+
+    background-position: center;
+    background-size: cover;
+  }
+
+  /* Contenido principal */
 
   app-home,
   app-clientes,
@@ -663,87 +718,21 @@ app-rutinas {
     min-width: 0;
   }
 
-  /* Si el menú está abierto,
-     el contenido aparece debajo */
-
-  app-root:has(.menu.mobile-open) app-home,
-  app-root:has(.menu.mobile-open) app-clientes,
-  app-root:has(.menu.mobile-open) app-rutinas {
-    grid-row: 3;
-  }
-
   .contenido {
     width: 100%;
     min-width: 0;
     padding: 18px 15px;
   }
 
-  .resumen {
-    grid-template-columns: 1fr;
-  }
-}
+  /* Botón móvil */
 
-
-/* Mejoras del panel de Inicio en celular */
-
-@media (max-width: 600px) {
-
-  app-home .portada {
-    min-height: 150px;
-    padding: 20px 0;
+  .boton-menu-movil {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
-  app-home .portada::before {
-    width: 100%;
-    height: 100%;
-    background:
-      linear-gradient(
-        90deg,
-        #0d121a 8%,
-        rgba(13, 18, 26, 0.88) 55%,
-        rgba(13, 18, 26, 0.4) 100%
-      ),
-      url("/assets/img/mancuernas.png")
-      right center / cover;
-
-    mask-image: none;
-  }
-
-  app-home .portada h1 {
-    position: relative;
-    z-index: 1;
-    font-size: clamp(28px, 8vw, 36px);
-  }
-
-  app-home .portada p {
-    position: relative;
-    z-index: 1;
-    max-width: 32ch;
-    font-size: 14px;
-  }
-
-}
-
-/* Menú fijo visible en computadora */
-.menu-escritorio {
-  display: flex;
-}
-
-/* Menú móvil oculto en computadora */
-.fit-offcanvas {
-  display: none;
-}
-
-/* Fondo al abrir el menú móvil */
-.fit-offcanvas-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1040;
-  background: rgba(0, 0, 0, 0.65);
-}
-
-/* Diseño móvil */
-@media (max-width: 800px) {
+  /* Menú lateral en celular */
 
   .menu-escritorio {
     display: none !important;
@@ -752,16 +741,22 @@ app-rutinas {
   .fit-offcanvas {
     display: flex;
     flex-direction: column;
+
     position: fixed;
     inset: 0 auto 0 0;
+
     width: min(85vw, 300px);
     max-width: 100%;
+
     z-index: 1045;
     visibility: hidden;
+
     background: #10151e;
     color: #f3f6fb;
     border-right: 1px solid #263242;
+
     transform: translateX(-100%);
+
     transition:
       transform 0.25s ease,
       visibility 0.25s ease;
@@ -807,49 +802,53 @@ app-rutinas {
   }
 }
 
-/* Respeta usuarios que prefieren menos movimiento */
-@media (prefers-reduced-motion: reduce) {
-  .fit-offcanvas {
-    transition: none;
+/* ==========================================
+   MEJORAS DEL PANEL INICIO EN CELULAR
+   ========================================== */
+
+@media (max-width: 600px) {
+
+  app-home .portada {
+    min-height: 150px;
+    padding: 20px 0;
+  }
+
+  app-home .portada::before {
+    width: 100%;
+    height: 100%;
+
+    background:
+      linear-gradient(
+        90deg,
+        #0d121a 8%,
+        rgba(13, 18, 26, 0.88) 55%,
+        rgba(13, 18, 26, 0.4) 100%
+      ),
+      url("/assets/img/mancuernas.png")
+      right center / cover;
+
+    mask-image: none;
+  }
+
+  app-home .portada h1 {
+    position: relative;
+    z-index: 1;
+    font-size: clamp(28px, 8vw, 36px);
+  }
+
+  app-home .portada p {
+    position: relative;
+    z-index: 1;
+    max-width: 32ch;
+    font-size: 14px;
   }
 }
 
-
-
-@media (max-width: 800px) {
-
-  body:has(.encabezado) app-root {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .encabezado {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  app-home,
-  app-clientes,
-  app-rutinas {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  app-root:has(.fit-offcanvas.show) app-home,
-  app-root:has(.fit-offcanvas.show) app-clientes,
-  app-root:has(.fit-offcanvas.show) app-rutinas {
-    grid-row: 2;
-  }
-}
-
-
-/*FITREGISTER - MENÚ MÓVIL */
+/* ==========================================
+   AJUSTES DEL MENÚ MÓVIL
+   ========================================== */
 
 @media (max-width: 800px) {
-
-  /* Evitar que el menú provoque
-     desplazamiento horizontal */
 
   .fit-offcanvas {
     position: fixed;
@@ -869,33 +868,24 @@ app-rutinas {
 
     background: #10151e;
     color: #f3f6fb;
-
     border-right: 1px solid #263242;
   }
-
-  /* Menú cerrado */
 
   .fit-offcanvas:not(.show) {
     visibility: hidden;
     transform: translateX(-100%);
   }
 
-  /* Menú abierto */
-
   .fit-offcanvas.show {
     visibility: visible;
     transform: translateX(0);
   }
-
-  /* Encabezado fijo dentro del menú */
 
   .fit-offcanvas .offcanvas-header {
     flex-shrink: 0;
     width: 100%;
     min-width: 0;
   }
-
-  /* Contenido desplazable verticalmente */
 
   .fit-offcanvas .offcanvas-body {
     display: block;
@@ -912,8 +902,6 @@ app-rutinas {
 
     overscroll-behavior: contain;
   }
-
-  /* Evitar que los enlaces se corten */
 
   .fit-offcanvas .nav {
     width: 100%;
@@ -967,14 +955,11 @@ app-rutinas {
 
   .fit-menu-pro-movil .enlace-pro {
     display: inline-block;
-
     padding: 8px 0;
-
     color: #24e6bd;
     font-weight: 650;
     text-decoration: none;
   }
-
 
   body:has(.encabezado) app-root {
     grid-template-columns: minmax(0, 1fr);
@@ -995,6 +980,10 @@ app-rutinas {
   }
 }
 
+/* ==========================================
+   CELULARES PEQUEÑOS
+   ========================================== */
+
 @media (max-width: 480px) {
 
   .fit-offcanvas {
@@ -1008,5 +997,28 @@ app-rutinas {
   .fit-offcanvas .nav-link {
     padding: 12px;
     font-size: 14px;
+  }
+
+  .acceso-formulario {
+    padding: 28px 18px;
+  }
+
+  .contenido-acceso h1 {
+    font-size: 36px;
+  }
+}
+
+/* ==========================================
+   ACCESIBILIDAD
+   ========================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+  .fit-offcanvas {
+    transition: none;
+  }
+
+  .boton-entrar {
+    transition: none;
   }
 }

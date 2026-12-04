@@ -1,4 +1,3 @@
-
 <!--FITREGISTER - PLAN PRO-->
 
 <main class="contenido pantalla-pro">
@@ -19,10 +18,7 @@
 
     <!-- PLAN GRATIS -->
 
-    <section
-      class="tarjeta opcion-pro"
-      aria-labelledby="titulo-gratis"
-    >
+    <section class="tarjeta opcion-pro" aria-labelledby="titulo-gratis">
 
       <h2 id="titulo-gratis">
         Gratis
@@ -49,25 +45,19 @@
       <!-- ESTADO DEL PLAN GRATIS -->
 
       @if (
-        !proActivo &&
-        almacenamientoDisponible
+      !proActivo &&
+      almacenamientoDisponible
       ) {
-        <p
-          id="estado-gratis"
-          class="texto-secundario"
-        >
-          Plan actual
-        </p>
+      <p id="estado-gratis" class="texto-secundario">
+        Plan actual
+      </p>
       }
 
     </section>
 
     <!--PLAN PRO-->
 
-    <section
-      class="tarjeta opcion-pro destacada-pro"
-      aria-labelledby="titulo-pro"
-    >
+    <section class="tarjeta opcion-pro destacada-pro" aria-labelledby="titulo-pro">
 
       <h2 id="titulo-pro">
         Plan Pro
@@ -102,28 +92,17 @@
       <!-- ACTIVACIÓN DE PRUEBA -->
 
       @if (
-        !proActivo &&
-        almacenamientoDisponible
+      !proActivo &&
+      almacenamientoDisponible
       ) {
-        <button
-          id="activar-pro"
-          class="boton btn fit-boton-activar-pro"
-          type="button"
-          (click)="activarPro()"
-        >
-          Activar Pro de prueba
-        </button>
+      <button id="activar-pro" class="boton btn fit-boton-activar-pro" type="button" (click)="activarPro()">
+        Activar Pro de prueba
+      </button>
       }
 
       <!-- MENSAJE DE ESTADO -->
 
-      <p
-        #estadoProElemento
-        id="estado-pro"
-        class="texto-secundario"
-        role="status"
-        tabindex="-1"
-      >
+      <p #estadoProElemento id="estado-pro" class="texto-secundario" role="status" tabindex="-1">
         {{ mensajePro }}
       </p>
 
