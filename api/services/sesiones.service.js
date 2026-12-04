@@ -1,7 +1,18 @@
 import { prisma } from "../utils/prisma.js";
 import { ErrorApi } from "../utils/ErrorApi.js";
-import { obtenerClienteId } from "./perfiles.service.js";
-import { aTexto, hoy } from "../utils/fechas.js";
+import { obtenerClienteId, obtenerEntrenadorId } from "./perfiles.service.js";
+import { verificarClienteVinculado } from "./clientes.service.js";
+import { obtenerPlan } from "./planes.service.js";
+import { buscarRutinaActiva } from "./rutinas.service.js";
+import { LIMITES_FREE } from "../utils/planes.js";
+import {
+  aTexto,
+  diaDeLaSemana,
+  hoy,
+  lunesDeLaSemana,
+  restarDias,
+  semanaDeRutina,
+} from "../utils/fechas.js";
 
 // Prisma regresa los Decimal como objeto; aquí se convierten a número
 const aNumero = (valor) => (valor == null ? null : Number(valor));
@@ -24,17 +35,25 @@ function sesionPublica(sesion) {
   };
 }
 
-// Para el historial: además de los ids, los nombres que la app necesita para mostrarlo
-function sesionHistorial(sesion) {
+// Para el historial (cliente y entrenador). Los días de la rutina son sugeridos: si el cliente
+// hace la sesión del lunes el jueves, `dia` dice qué sesión completó (lunes) y `fecha` /
+// `diaRealizado` cuándo la hizo de verdad (jueves).
+function sesionHistorial(sesion, cuentaParaCumplimiento) {
+  const fecha = aTexto(sesion.fecha);
   return {
     id: sesion.id,
-    fecha: aTexto(sesion.fecha),
+    fecha,
+    diaRealizado: diaDeLaSemana(fecha),
     estado: sesion.estado,
-    rutina: { id: sesion.rutina.id, nombre: sesion.rutina.nombre },
-    // El día puede ser null si el entrenador editó la rutina después (se reemplazan los días)
-    dia: sesion.dia
-      ? { id: sesion.dia.id, diaSemana: sesion.dia.diaSemana, nombre: sesion.dia.nombre }
+    rutinaDiaId: sesion.rutinaDiaId, // igual que dia.id; atajo que pidió la app móvil
+    rutina: { id: sesion.rutina.id, nombre: sesion.rutina.nombre, estado: sesion.rutina.estado },
+    // Copia guardada al registrar la sesión: no se pierde aunque la rutina se edite o archive.
+    // `id` puede ser null si el entrenador quitó ese día de la rutina después.
+    dia: sesion.diaSemana
+      ? { id: sesion.rutinaDiaId, diaSemana: sesion.diaSemana, nombre: sesion.diaNombre }
       : null,
+    semana: semanaDeRutina(sesion.rutina.fechaInicio, fecha),
+    cuentaParaCumplimiento,
     registros: sesion.registros.map((registro) => ({
       id: registro.id,
       rutinaEjercicioId: registro.rutinaEjercicioId,
@@ -98,6 +117,8 @@ export async function crearSesion(usuarioId, { rutinaDiaId, registros }) {
       clienteId,
       rutinaId: dia.rutina.id,
       rutinaDiaId: dia.id,
+      diaSemana: dia.diaSemana,
+      diaNombre: dia.nombre,
       fecha: new Date(`${hoy()}T00:00:00Z`),
       estado: "completada",
       registros: {
@@ -118,27 +139,133 @@ export async function crearSesion(usuarioId, { rutinaDiaId, registros }) {
   return sesionPublica(sesion);
 }
 
-// Historial de entrenamientos del cliente: sus sesiones con las series que registró,
-// de la más reciente a la más vieja. desde/hasta (AAAA-MM-DD) son opcionales e inclusivos.
-export async function listarSesiones(usuarioId, { desde, hasta } = {}) {
-  const clienteId = await obtenerClienteId(usuarioId);
+const aDate = (texto) => new Date(`${texto}T00:00:00Z`);
+
+// Lógica común del historial. `filtro` limita las sesiones (cliente y, para el entrenador, sus
+// rutinas). `limite` es la fecha más vieja que se puede ver (plan FREE) o null.
+//
+// cuentaParaCumplimiento: en una misma semana de la rutina, cada sesión (día) cuenta una sola
+// vez; si el cliente repite la del lunes, la segunda va en false. Para decidirlo bien aunque
+// `desde` caiga a media semana, se leen también los días anteriores de esa semana (solo para
+// calcular; no se devuelven).
+async function historial(filtro, { desde, hasta } = {}, limite = null) {
+  const inicio = [desde, limite].filter(Boolean).sort().at(-1); // la fecha más reciente de las dos
+  if (inicio && hasta && hasta < inicio) {
+    return [];
+  }
 
   const fecha = {};
-  if (desde) fecha.gte = new Date(`${desde}T00:00:00Z`);
-  if (hasta) fecha.lte = new Date(`${hasta}T00:00:00Z`);
+  if (inicio) fecha.gte = aDate(lunesDeLaSemana(inicio));
+  if (hasta) fecha.lte = aDate(hasta);
 
   const sesiones = await prisma.sesion.findMany({
-    where: { clienteId, ...(desde || hasta ? { fecha } : {}) },
+    where: { ...filtro, ...(inicio || hasta ? { fecha } : {}) },
     include: {
-      rutina: { select: { id: true, nombre: true } },
-      dia: { select: { id: true, diaSemana: true, nombre: true } },
+      rutina: { select: { id: true, nombre: true, estado: true, fechaInicio: true } },
       registros: {
         orderBy: [{ rutinaEjercicioId: "asc" }, { numeroSerie: "asc" }],
         include: { ejercicio: { select: { id: true, nombre: true, grupoMuscular: true } } },
       },
     },
-    orderBy: [{ fecha: "desc" }, { id: "desc" }],
+    orderBy: [{ fecha: "asc" }, { id: "asc" }],
   });
 
-  return sesiones.map(sesionHistorial);
+  const contadas = new Set();
+  const resultado = [];
+  for (const sesion of sesiones) {
+    const fechaTexto = aTexto(sesion.fecha);
+    const clave = `${sesion.rutinaId}-${semanaDeRutina(sesion.rutina.fechaInicio, fechaTexto)}-${sesion.diaSemana}`;
+    const cuenta = sesion.estado === "completada" && sesion.diaSemana != null && !contadas.has(clave);
+    if (cuenta) contadas.add(clave);
+
+    if (!inicio || fechaTexto >= inicio) {
+      resultado.push(sesionHistorial(sesion, cuenta));
+    }
+  }
+
+  return resultado.reverse(); // de la más reciente a la más vieja
+}
+
+// Calendario de la semana (lunes a domingo) del cliente, con su rutina activa.
+// Las sesiones "pendientes" no se guardan en la base: se calculan aquí. Un día de entrenamiento
+// está "completada" si el cliente ya registró ESA sesión en la semana, aunque haya sido otro
+// día (la del lunes hecha el martes cuenta para el lunes); si no, "pendiente".
+//   tipo: "entrenamiento" | "descanso" | "fuera_de_rutina" (antes del inicio o después del fin)
+//         | "sin_rutina" (no tiene rutina activa)
+export async function obtenerSemana(usuarioId, fecha = hoy()) {
+  const clienteId = await obtenerClienteId(usuarioId);
+  const rutina = await buscarRutinaActiva(clienteId);
+
+  const desde = lunesDeLaSemana(fecha);
+  const hasta = restarDias(desde, -6);
+  const fechas = Array.from({ length: 7 }, (_, i) => restarDias(desde, -i));
+
+  if (!rutina) {
+    return {
+      desde, hasta, hoy: hoy(), rutina: null, semana: null,
+      dias: fechas.map((f) => ({ fecha: f, diaSemana: diaDeLaSemana(f), tipo: "sin_rutina", estado: null, rutinaDiaId: null, nombre: null, sesion: null })),
+    };
+  }
+
+  const sesiones = await prisma.sesion.findMany({
+    where: { clienteId, rutinaId: rutina.id, estado: "completada", fecha: { gte: aDate(desde), lte: aDate(hasta) } },
+    orderBy: [{ fecha: "asc" }, { id: "asc" }],
+  });
+  // La primera sesión completada de cada día de la rutina en esta semana
+  const completadas = new Map();
+  for (const sesion of sesiones) {
+    if (sesion.diaSemana && !completadas.has(sesion.diaSemana)) completadas.set(sesion.diaSemana, sesion);
+  }
+
+  const inicio = aTexto(rutina.fechaInicio);
+  const fin = aTexto(rutina.fechaFin);
+
+  const dias = fechas.map((f) => {
+    const diaSemana = diaDeLaSemana(f);
+    const dia = rutina.dias.find((d) => d.diaSemana === diaSemana);
+    const base = { fecha: f, diaSemana, rutinaDiaId: dia?.id ?? null, nombre: dia?.nombre ?? null };
+
+    if (f < inicio || (fin && f > fin)) {
+      return { ...base, tipo: "fuera_de_rutina", estado: null, sesion: null };
+    }
+    if (!dia) {
+      return { ...base, tipo: "descanso", estado: null, sesion: null };
+    }
+    const sesion = completadas.get(diaSemana);
+    return {
+      ...base,
+      tipo: "entrenamiento",
+      estado: sesion ? "completada" : "pendiente",
+      sesion: sesion ? { id: sesion.id, fecha: aTexto(sesion.fecha) } : null,
+    };
+  });
+
+  return {
+    desde,
+    hasta,
+    hoy: hoy(),
+    rutina: { id: rutina.id, nombre: rutina.nombre, fechaInicio: inicio, fechaFin: fin },
+    semana: semanaDeRutina(rutina.fechaInicio, desde),
+    dias,
+  };
+}
+
+// Historial del propio cliente (app móvil)
+export async function listarSesiones(usuarioId, filtros) {
+  const clienteId = await obtenerClienteId(usuarioId);
+  return historial({ clienteId }, filtros);
+}
+
+// Historial de un cliente vinculado, para el entrenador (Seguimiento de la PWA).
+// Solo ve las sesiones de las rutinas que él asignó, y con plan FREE solo los últimos 30 días
+// (los datos más viejos no se borran: vuelven a verse con PRO).
+export async function listarSesionesDeCliente(usuarioId, clienteId, filtros) {
+  const entrenadorId = await obtenerEntrenadorId(usuarioId);
+  await verificarClienteVinculado(entrenadorId, clienteId);
+
+  const plan = await obtenerPlan(entrenadorId);
+  const historialDesde = plan === "PRO" ? null : restarDias(hoy(), LIMITES_FREE.diasHistorial - 1);
+
+  const sesiones = await historial({ clienteId, rutina: { entrenadorId } }, filtros, historialDesde);
+  return { plan, historialDesde, sesiones };
 }
