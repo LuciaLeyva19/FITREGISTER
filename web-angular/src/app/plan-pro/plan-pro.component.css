@@ -198,3 +198,55 @@
   }
 
 }
+
+/* RESUMEN DE SUSCRIPCIÓN */
+
+.resumen-plan {
+  margin-top: 24px;
+  margin-bottom: 24px;
+  padding: 24px;
+}
+
+.indicador-limite {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #354453;
+  border-radius: 12px;
+  background: #111923;
+}
+
+.indicador-limite span {
+  color: #a8b7c8;
+  font-size: 13px;
+}
+
+.indicador-limite strong {
+  color: #22dfc0;
+  font-size: 21px;
+}
+
+.etiqueta-plan-actual {
+  display: inline-block;
+  background: #153f37;
+  color: #69f2ce;
+  padding: 9px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.aviso-plan {
+  margin-top: 20px;
+  padding: 15px;
+  border: 1px solid #23504a;
+  border-radius: 10px;
+  background: #102b2b;
+  color: #69f2ce;
+}
+
+.fit-boton-activar-pro:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

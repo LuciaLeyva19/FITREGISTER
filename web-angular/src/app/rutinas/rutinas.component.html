@@ -210,9 +210,50 @@
             }
           </ul>
 
-          <button type="button" class="btn fit-btn-primary w-100 mt-3" (click)="abrirNuevoEjercicio()">
-            + Nuevo ejercicio
-          </button>
+          <div class="mt-3">
+
+            @if (suscripcion) {
+
+            <span class="badge mb-2" [class.text-bg-success]="suscripcion.plan === 'PRO'"
+              [class.text-bg-secondary]="suscripcion.plan === 'FREE'">
+
+              Plan {{ limiteEjercicios === null ? 'PRO' : 'FREE' }}
+
+            </span>
+
+            }
+
+            <p class="texto-secundario small mb-2">
+              Ejercicios personalizados:
+              {{ ejerciciosPersonalizadosCantidad }} /
+              {{ limiteEjercicios ?? 'Ilimitados' }}
+            </p>
+
+            @if (!suscripcion) {
+            <p class="texto-secundario small">
+              Límite provisional hasta verificar la suscripción.
+            </p>
+            }
+
+            @if (limiteEjerciciosAlcanzado) {
+
+            <div class="fit-aviso mb-3" role="status">
+              Alcanzaste el límite disponible de ejercicios
+              personalizados.
+
+              <a routerLink="/plan-pro">
+                Ver planes
+              </a>
+            </div>
+
+            }
+
+            <button type="button" class="btn fit-btn-primary w-100" [disabled]="limiteEjerciciosAlcanzado
+      || consultandoSuscripcion" (click)="abrirNuevoEjercicio()">
+              + Nuevo ejercicio
+            </button>
+
+          </div>
 
           <p class="texto-secundario small mt-3 mb-0">
             Puedes crear y administrar tus propios ejercicios. Sin conexión, los ejercicios nuevos se guardan
@@ -227,9 +268,21 @@
         <section class="tarjeta fit-columna h-100">
 
           @if (ejercicioSeleccionado; as ejercicio) {
-          <h2 class="fs-5 fw-bold mb-3">
+          <h2 class="fs-5 fw-bold mb-2">
             {{ ejercicio.nombre }}
           </h2>
+
+          <div class="mb-3">
+            @if (ejercicio.propio) {
+            <span class="badge text-bg-success">
+              Personalizado
+            </span>
+            } @else {
+            <span class="badge text-bg-secondary">
+              General
+            </span>
+            }
+          </div>
 
           @if (ejercicio.imagen) {
           <img class="img-fluid fit-foto-ejercicio mb-3" [src]="ejercicio.imagen"
@@ -246,16 +299,26 @@
             }
           </ol>
 
-          @if (ejercicioPropioSeleccionado) {
-          <div class="d-flex flex-wrap gap-2 mb-4">
-            <button type="button" class="btn fit-btn-secondary" (click)="abrirEditarEjercicio()">
+          <div class="d-flex flex-wrap gap-2 mb-3">
+
+            <button type="button" class="btn fit-btn-secondary" [disabled]="!ejercicioPropioSeleccionado"
+              (click)="abrirEditarEjercicio()">
               Editar ejercicio
             </button>
 
-            <button type="button" class="btn fit-btn-danger" (click)="archivarEjercicioCatalogo()">
+            <button type="button" class="btn fit-btn-danger" [disabled]="!ejercicioPropioSeleccionado"
+              (click)="archivarEjercicioCatalogo()">
               Archivar ejercicio
             </button>
+
           </div>
+
+          @if (!ejercicio.propio) {
+          <p class="texto-secundario small mb-4">
+            Este ejercicio pertenece al catálogo general.
+            Puedes utilizarlo en tus rutinas, pero no modificarlo
+            ni archivarlo.
+          </p>
           }
 
           <div class="row g-3">

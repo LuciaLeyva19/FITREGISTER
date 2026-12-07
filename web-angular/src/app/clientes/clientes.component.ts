@@ -7,6 +7,8 @@ import { PlanesService } from '../rutinas/services/planes.service';
 import { PlanSemanal } from '../rutinas/models/plan.model';
 import { SincronizacionService } from '../core/sincronizacion.service';
 import { CargandoComponent } from '../shared/components/cargando/cargando.component';
+import { SuscripcionesApiService, Suscripcion } from '../plan-pro/services/suscripciones-api.service';
+import { SessionService } from '../core/session.service';
 
 interface ClienteVista extends ClienteApi {
   nombreCompleto: string;
@@ -26,6 +28,8 @@ export class ClientesComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly planesService = inject(PlanesService);
   private readonly sincronizacionService = inject(SincronizacionService);
+  private readonly suscripcionesApi = inject(SuscripcionesApiService);
+  private readonly session = inject(SessionService);
 
   @ViewChild('dialogPerfil')
   dialogPerfil!: ElementRef<HTMLDialogElement>;
@@ -66,6 +70,31 @@ export class ClientesComponent implements OnInit {
   avisoRutinas = '';
   rutinasPendientesIds = new Set<string>();
   errorEstadoRutinas = false;
+
+  suscripcion: Suscripcion | null = null;
+
+  consultandoSuscripcion = false;
+
+  get limiteClientes(): number | null {
+    return this.suscripcion?.limites.clientes.maximo ?? null;
+  }
+
+  get clientesUtilizados(): number {
+    return this.suscripcion?.limites.clientes.usados
+      ?? this.vinculados.length;
+  }
+
+  get limiteClientesAlcanzado(): boolean {
+    return this.limiteClientes !== null &&
+      this.clientesUtilizados >= this.limiteClientes;
+  }
+
+  get puedeInvitarCliente(): boolean {
+    return this.conectado &&
+      !this.consultandoSuscripcion &&
+      this.suscripcion !== null &&
+      !this.limiteClientesAlcanzado;
+  }
 
   constructor() {
 
@@ -136,6 +165,37 @@ export class ClientesComponent implements OnInit {
     this.conectado = false;
   }
 
+  async cargarSuscripcion(): Promise<void> {
+    if (this.consultandoSuscripcion) return;
+    this.suscripcion = null;
+    const token = this.session.getToken();
+    if (!navigator.onLine || !token) return;
+    this.consultandoSuscripcion = true;
+    try {
+      const datos =
+        await this.suscripcionesApi.obtenerActual();
+      if (
+        token === this.session.getToken() &&
+        this.session.puedeUsarModoOffline()
+      ) {
+        this.suscripcion = datos;
+        if (this.limiteClientesAlcanzado) {
+          this.invitacionVisible = false;
+          this.correoInvitacion = '';
+        }
+      }
+    } catch (error) {
+
+      console.error(
+        'No se pudo consultar la suscripción:',
+        error
+      );
+
+    } finally {
+      this.consultandoSuscripcion = false;
+    }
+  }
+
   // Abrir las rutinas del cliente seleccionado.
   irARutinas(cliente: ClienteVista): void {
     void this.router.navigate(['/rutinas'], {
@@ -195,6 +255,7 @@ export class ClientesComponent implements OnInit {
 
     } finally {
       this.cargandoClientes = false;
+      await this.cargarSuscripcion();
     }
   }
 
@@ -217,6 +278,9 @@ export class ClientesComponent implements OnInit {
 
   // Abre y cierra la sección de invitación.
   async mostrarInvitacion(): Promise<void> {
+    if (!this.invitacionVisible && !this.puedeInvitarCliente) {
+      return;
+    }
     this.invitacionVisible = !this.invitacionVisible;
 
     if (this.invitacionVisible && !this.codigoInvitacion) {
@@ -224,8 +288,18 @@ export class ClientesComponent implements OnInit {
     }
   }
 
+  cerrarInvitacion(): void {
+    this.invitacionVisible = false;
+    this.correoInvitacion = '';
+  }
+
   // Obtiene el código real del entrenador.
   async obtenerCodigo(): Promise<void> {
+    if (!this.puedeInvitarCliente) {
+      this.aviso =
+        'No hay capacidad disponible o no se pudo verificar tu plan.';
+      return;
+    }
     if (
       this.procesandoInvitacion ||
       !this.requiereConexion()
@@ -252,6 +326,11 @@ export class ClientesComponent implements OnInit {
 
   // Genera un código nuevo desde la API.
   async regenerarCodigo(): Promise<void> {
+    if (!this.puedeInvitarCliente) {
+      this.aviso =
+        'No hay capacidad disponible o no se pudo verificar tu plan.';
+      return;
+    }
     if (
       this.procesandoInvitacion ||
       !this.requiereConexion()
@@ -280,6 +359,11 @@ export class ClientesComponent implements OnInit {
 
   // Vincula a un cliente que ya tiene cuenta.
   async vincularPorCorreo(): Promise<void> {
+    if (!this.puedeInvitarCliente) {
+      this.aviso =
+        'No hay capacidad disponible o no se pudo verificar tu plan.';
+      return;
+    }
     if (
       this.procesandoInvitacion ||
       !this.requiereConexion()

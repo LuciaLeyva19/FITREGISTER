@@ -12,6 +12,8 @@ import { ImagenesApiService } from './services/imagenes-api.service';
 import { EjerciciosApiService, DatosEjercicioApi } from './services/ejercicios-api.service';
 import { SincronizacionService } from '../core/sincronizacion.service';
 import { CargandoComponent } from '../shared/components/cargando/cargando.component';
+import { SuscripcionesApiService, Suscripcion } from '../plan-pro/services/suscripciones-api.service';
+import { SessionService } from '../core/session.service';
 
 type ContenidoDia = {
   nombre: string;
@@ -40,6 +42,8 @@ export class RutinasComponent implements OnInit, OnDestroy {
   sincronizandoDatos = false;
   private readonly route = inject(ActivatedRoute);
   readonly semana = DIAS_SEMANA;
+  private readonly suscripcionesApi = inject(SuscripcionesApiService);
+  private readonly session = inject(SessionService);
 
   clientes: ClientePlan[] = [];
   readonly gruposMusculares = [
@@ -88,6 +92,57 @@ export class RutinasComponent implements OnInit, OnDestroy {
 
   private versionConsultaPendientes = 0;
   private destruido = false;
+
+  suscripcion: Suscripcion | null = null;
+
+  consultandoSuscripcion = false;
+
+  get ejerciciosPendientesCantidad(): number {
+
+    return this.ejerciciosService.buscar('')
+      .filter(ejercicio =>
+        ejercicio.propio &&
+        !ejercicio.archivado &&
+        !ejercicio.id.startsWith('api:')
+      ).length;
+  }
+
+  get ejerciciosPersonalizadosCantidad(): number {
+
+    if (!this.suscripcion) {
+      return this.ejerciciosService.buscar('')
+        .filter(ejercicio =>
+          ejercicio.propio && !ejercicio.archivado
+        ).length;
+    }
+
+    return this.suscripcion.limites
+      .ejerciciosPersonalizados.usados
+      + this.ejerciciosPendientesCantidad;
+  }
+
+  get limiteEjercicios(): number | null {
+
+    if (!this.suscripcion) return 10;
+
+    if (
+      this.suscripcion.plan === 'PRO' &&
+      this.suscripcion.fechaVencimiento &&
+      Date.parse(this.suscripcion.fechaVencimiento) <= Date.now()
+    ) {
+      return 10;
+    }
+
+    return this.suscripcion.limites
+      .ejerciciosPersonalizados.maximo;
+  }
+
+  get limiteEjerciciosAlcanzado(): boolean {
+
+    return this.limiteEjercicios !== null &&
+      this.ejerciciosPersonalizadosCantidad >=
+      this.limiteEjercicios;
+  }
 
   private readonly alVolverInternet = () => {
     void this.sincronizarYActualizarPlanes();
@@ -146,6 +201,7 @@ export class RutinasComponent implements OnInit, OnDestroy {
 
     try {
       await this.ejerciciosService.cargarCatalogo();
+      await this.cargarSuscripcion();
 
       if (this.destruido) return;
 
@@ -219,6 +275,48 @@ export class RutinasComponent implements OnInit, OnDestroy {
       if (!this.destruido) {
         this.cargando = false;
       }
+    }
+  }
+
+  async cargarSuscripcion(): Promise<void> {
+
+    if (
+      !navigator.onLine ||
+      this.consultandoSuscripcion
+    ) {
+      return;
+    }
+
+    const token = this.session.getToken();
+
+    if (!token) return;
+
+    this.consultandoSuscripcion = true;
+
+    try {
+
+      const datos =
+        await this.suscripcionesApi.obtenerActual();
+
+      if (
+        !this.destruido &&
+        token === this.session.getToken() &&
+        this.session.puedeUsarModoOffline()
+      ) {
+        this.suscripcion = datos;
+      }
+
+    } catch (error) {
+
+      this.suscripcion = null;
+
+      console.error(
+        'No se pudo consultar la suscripción:',
+        error
+      );
+
+    } finally {
+      this.consultandoSuscripcion = false;
     }
   }
 
@@ -1105,7 +1203,19 @@ export class RutinasComponent implements OnInit, OnDestroy {
   }
 
   abrirNuevoEjercicio(): void {
+
+    if (this.limiteEjerciciosAlcanzado) {
+
+      this.avisar(
+        'Alcanzaste el límite de ejercicios personalizados.',
+        true
+      );
+
+      return;
+    }
+
     this.limpiarFormularioEjercicio();
+
     this.dialogoEjercicio?.nativeElement.showModal();
   }
 
@@ -1227,6 +1337,22 @@ export class RutinasComponent implements OnInit, OnDestroy {
       const eraEdicion =
         this.editandoEjercicioId !== null;
 
+      if (!eraEdicion) {
+        if (navigator.onLine) {
+          await this.cargarSuscripcion();
+          if (!this.suscripcion) {
+            throw new Error(
+              'No se pudo verificar tu plan actual.'
+            );
+          }
+        }
+        if (this.limiteEjerciciosAlcanzado) {
+          throw new Error(
+            'Alcanzaste el límite de ejercicios personalizados.'
+          );
+        }
+      }
+
       const esRemoto =
         this.editandoEjercicioId?.startsWith('api:') ?? false;
 
@@ -1316,6 +1442,7 @@ export class RutinasComponent implements OnInit, OnDestroy {
         // Actualizar el catálogo y su caché.
         try {
           await this.ejerciciosService.cargarCatalogo();
+          await this.cargarSuscripcion();
         } catch {
           mensaje += ' No se pudo actualizar el catálogo.';
         }
@@ -1405,6 +1532,7 @@ export class RutinasComponent implements OnInit, OnDestroy {
 
       try {
         await this.ejerciciosService.cargarCatalogo();
+        await this.cargarSuscripcion();
       } catch {
         this.avisar(
           'Ejercicio retirado, pero no se pudo actualizar el catálogo.',

@@ -1,113 +1,200 @@
-<!--FITREGISTER - PLAN PRO-->
+<!-- FITREGISTER - PLANES -->
 
 <main class="contenido pantalla-pro">
-
-  <!-- ENCABEZADO -->
 
   <h1>
     Planes de <em>FITREGISTER</em>
   </h1>
 
   <p class="texto-secundario">
-    Compara los planes para entrenadores.
+    Compara los planes y elige el que mejor
+    se adapte a tus necesidades como entrenador.
   </p>
 
-  <!-- TARJETAS DE PLANES -->
+  <!-- ESTADO DE LA SUSCRIPCIÓN -->
+
+  @if (cargando) {
+  <p class="texto-secundario">
+    Consultando tu suscripción...
+  </p>
+  }
+
+  @if (suscripcion; as datos) {
+
+  <section class="tarjeta resumen-plan">
+
+    <div class="d-flex justify-content-between
+        align-items-center flex-wrap gap-2">
+
+      <h2 class="fs-5 fw-bold mb-0">
+        Tu suscripción
+      </h2>
+
+      <span class="badge" [class.text-bg-success]="proActivo" [class.text-bg-secondary]="!proActivo">
+        {{ datos.plan }}
+      </span>
+
+    </div>
+
+    @if (proActivo) {
+
+    <p class="texto-secundario mt-3">
+      Días restantes: {{ datos.diasRestantes }}
+    </p>
+
+    <p class="texto-secundario">
+      Vencimiento:
+      {{ datos.fechaVencimiento | date:'dd/MM/yyyy' }}
+    </p>
+
+    }
+
+    <div class="row g-3 mt-2">
+
+      <div class="col-12 col-md-4">
+
+        <div class="indicador-limite">
+
+          <span>Clientes vinculados</span>
+
+          <strong>
+            {{ datos.limites.clientes.usados }}
+            /
+            {{ datos.limites.clientes.maximo ?? 'Ilimitados' }}
+          </strong>
+
+        </div>
+
+      </div>
+
+      <div class="col-12 col-md-4">
+
+        <div class="indicador-limite">
+
+          <span>Ejercicios personalizados</span>
+
+          <strong>
+            {{ datos.limites.ejerciciosPersonalizados.usados }}
+            /
+            {{ datos.limites.ejerciciosPersonalizados.maximo
+            ?? 'Ilimitados' }}
+          </strong>
+
+        </div>
+
+      </div>
+
+      <div class="col-12 col-md-4">
+
+        <div class="indicador-limite">
+
+          <span>Historial disponible</span>
+
+          <strong>
+            {{ datos.limites.diasHistorial === null
+            ? 'Completo'
+            : datos.limites.diasHistorial + ' días' }}
+          </strong>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </section>
+
+  }
+
+  <!-- PLANES DISPONIBLES -->
 
   <div class="planes-pro">
 
-    <!-- PLAN GRATIS -->
+    <!-- PLAN FREE -->
 
-    <section class="tarjeta opcion-pro" aria-labelledby="titulo-gratis">
+    <section class="tarjeta opcion-pro">
 
-      <h2 id="titulo-gratis">
-        Gratis
-      </h2>
+      <h2>Plan Free</h2>
 
-      <p class="precio-pro">
-        $0
-      </p>
+      <p class="precio-pro">$0</p>
 
       <ul>
-        <li>
-          Hasta 3 clientes vinculados
-        </li>
-
-        <li>
-          Planes semanales y catálogo de ejercicios
-        </li>
-
-        <li>
-          Calendario de cumplimiento por cliente
-        </li>
+        <li>Hasta 5 clientes vinculados.</li>
+        <li>Hasta 10 ejercicios personalizados.</li>
+        <li>Catálogo general de ejercicios.</li>
+        <li>Creación y asignación de rutinas.</li>
+        <li>Historial de los últimos 30 días.</li>
+        <li>Seguimiento de cumplimiento.</li>
+        <li>Notificaciones y solicitudes.</li>
       </ul>
 
-      <!-- ESTADO DEL PLAN GRATIS -->
-
-      @if (
-      !proActivo &&
-      almacenamientoDisponible
-      ) {
-      <p id="estado-gratis" class="texto-secundario">
+      @if (suscripcion?.plan === 'FREE') {
+      <span class="etiqueta-plan-actual">
         Plan actual
-      </p>
+      </span>
       }
 
     </section>
 
-    <!--PLAN PRO-->
+    <!-- PLAN PRO -->
 
-    <section class="tarjeta opcion-pro destacada-pro" aria-labelledby="titulo-pro">
+    <section class="tarjeta opcion-pro destacada-pro">
 
-      <h2 id="titulo-pro">
-        Plan Pro
-      </h2>
+      <h2>Plan Pro</h2>
 
       <p class="precio-pro">
-        Precio por definir
+        30 días gratis
       </p>
 
       <ul>
-
-        <li>
-          <strong>
-            Clientes ilimitados
-          </strong>
-        </li>
-
-        <li>
-          Todo lo incluido en Gratis
-        </li>
-
-        <li>
-          Plantillas de planes semanales
-        </li>
-
-        <li>
-          Reportes de cumplimiento previstos
-        </li>
-
+        <li>Clientes ilimitados.</li>
+        <li>Ejercicios personalizados ilimitados.</li>
+        <li>Todo lo incluido en Plan Free.</li>
+        <li>Historial completo.</li>
+        <li>Estadísticas avanzadas.</li>
+        <li>Gráficas individuales de progreso.</li>
+        <li>Plantillas reutilizables de rutinas.</li>
+        <li>Reportes descargables en PDF.</li>
       </ul>
 
-      <!-- ACTIVACIÓN DE PRUEBA -->
+      @if (proActivo) {
 
-      @if (
-      !proActivo &&
-      almacenamientoDisponible
-      ) {
-      <button id="activar-pro" class="boton btn fit-boton-activar-pro" type="button" (click)="activarPro()">
-        Activar Pro de prueba
+      <span class="etiqueta-plan-actual">
+        Plan Pro activo
+      </span>
+
+      } @else if (suscripcion?.puedeActivarPrueba) {
+
+      <button class="boton btn fit-boton-activar-pro" type="button" [disabled]="!conectado || activando || cargando"
+        (click)="activarPro()">
+        {{ activando
+        ? 'Activando...'
+        : 'Activar prueba gratuita' }}
       </button>
-      }
 
-      <!-- MENSAJE DE ESTADO -->
-
-      <p #estadoProElemento id="estado-pro" class="texto-secundario" role="status" tabindex="-1">
-        {{ mensajePro }}
+      <p class="texto-secundario small mt-3">
+        Activación única por entrenador,
+        sin tarjeta ni cobros.
       </p>
+
+      } @else if (suscripcion?.pruebaUtilizada) {
+
+      <p class="texto-secundario">
+        Ya utilizaste tu prueba gratuita de Plan Pro.
+      </p>
+
+      }
 
     </section>
 
   </div>
+
+  @if (mensajePro) {
+
+  <p class="aviso-plan" role="status">
+    {{ mensajePro }}
+  </p>
+
+  }
 
 </main>

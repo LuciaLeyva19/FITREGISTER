@@ -16,11 +16,71 @@
       </p>
     </div>
 
-    <button type="button" class="btn fit-btn-primary" (click)="mostrarInvitacion()"
+    <button type="button" class="btn fit-btn-primary" [disabled]="!puedeInvitarCliente" (click)="mostrarInvitacion()"
       [attr.aria-expanded]="invitacionVisible" aria-controls="invitacion">
       + Invitar cliente
     </button>
   </div>
+
+  @if (suscripcion) {
+
+  <section class="tarjeta mb-4 p-3">
+
+    <div class="d-flex justify-content-between
+      align-items-center flex-wrap gap-2">
+
+      <div>
+
+        <span class="badge" [class.text-bg-success]="suscripcion.plan === 'PRO'"
+          [class.text-bg-secondary]="suscripcion.plan === 'FREE'">
+
+          Plan {{ suscripcion.plan }}
+
+        </span>
+
+        <p class="mb-0 mt-2 fw-semibold">
+          Clientes vinculados:
+          {{ clientesUtilizados }} /
+          {{ limiteClientes ?? 'Ilimitados' }}
+        </p>
+
+      </div>
+
+      <button type="button" class="btn fit-btn-secondary" (click)="cargarSuscripcion()"
+        [disabled]="!conectado || consultandoSuscripcion">
+        Actualizar
+      </button>
+
+    </div>
+
+    @if (limiteClientesAlcanzado) {
+
+    <p class="texto-secundario mt-3 mb-0">
+      Alcanzaste el límite de clientes del Plan Free.
+      Consulta el Plan Pro para ampliar tu capacidad.
+      Tus clientes actuales se conservarán.
+    </p>
+
+    }
+
+  </section>
+
+  } @else if (conectado) {
+
+  <div class="fit-aviso mb-4" role="status">
+
+    {{ consultandoSuscripcion
+    ? 'Consultando tu suscripción...'
+    : 'No se pudo verificar el plan actual.' }}
+
+    <button type="button" class="btn fit-btn-secondary ms-2" [disabled]="consultandoSuscripcion"
+      (click)="cargarSuscripcion()">
+      Actualizar
+    </button>
+
+  </div>
+
+  }
 
   @if (!conectado) {
   <div class="fit-aviso mb-4" role="status">
@@ -36,10 +96,14 @@
 
   <section id="invitacion" class="tarjeta invitacion mb-4">
 
-    <h2 class="fs-5 fw-bold mb-3">
-      Invitar cliente
-    </h2>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h2 class="h5 fw-bold mb-0">Invitar cliente</h2>
 
+      <button type="button" class="fit-cerrar-invitacion" aria-label="Cerrar formulario de invitación"
+        (click)="cerrarInvitacion()">
+        &times;
+      </button>
+    </div>
     <p class="texto-secundario">
       Comparte tu código de entrenador para que un cliente
       se vincule desde la aplicación móvil de FITREGISTER.

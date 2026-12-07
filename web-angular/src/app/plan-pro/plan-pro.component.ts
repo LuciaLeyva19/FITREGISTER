@@ -1,124 +1,199 @@
-import {
-  Component,
-  ElementRef,
-  HostListener,
-  OnInit,
-  ViewChild
-} from '@angular/core';
+import { Component, OnInit, HostListener, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { SessionService } from '../core/session.service';
+import { SuscripcionesApiService, Suscripcion } from './services/suscripciones-api.service';
 
 @Component({
   selector: 'app-plan-pro',
   standalone: true,
+  imports: [CommonModule],
   templateUrl: './plan-pro.component.html',
   styleUrls: ['./plan-pro.component.css']
 })
 export class PlanProComponent implements OnInit {
 
-  @ViewChild('estadoProElemento')
-  estadoProElemento?: ElementRef<HTMLElement>;
+  private readonly api =
+    inject(SuscripcionesApiService);
 
-  // Misma clave utilizada en el JavaScript original.
-  private readonly clavePro = 'fitregister-pro-demo';
+  private readonly session =
+    inject(SessionService);
 
-  // Estado de la suscripción.
-  proActivo = false;
+  suscripcion: Suscripcion | null = null;
 
-  // Control de disponibilidad del almacenamiento.
-  almacenamientoDisponible = true;
+  cargando = false;
+  activando = false;
+  conectado = navigator.onLine;
 
-  // Mensaje mostrado debajo del botón.
-  mensajePro = 'Activación de prueba sin cobro.';
-
-  // INICIALIZACIÓN
+  mensajePro = '';
 
   ngOnInit(): void {
-    this.mostrarEstado();
+    void this.mostrarEstado();
   }
 
-  // CONSULTAR ESTADO DEL PLAN
-
-  mostrarEstado(): void {
-    try {
-      const activo =
-        localStorage.getItem(this.clavePro) === 'activo';
-
-      this.proActivo = activo;
-      this.almacenamientoDisponible = true;
-
-      this.mensajePro = activo
-        ? 'Plan Pro activo · Simulación'
-        : 'Activación de prueba sin cobro.';
-
-    } catch (error) {
-      console.error(
-        'No se pudo consultar el estado de Plan Pro:',
-        error
-      );
-
-      this.proActivo = false;
-      this.almacenamientoDisponible = false;
-
-      this.mensajePro =
-        'No se pudo consultar el plan en este navegador.';
-    }
+  get proActivo(): boolean {
+    return this.suscripcion?.plan === 'PRO';
   }
 
-  // ACTIVAR PLAN PRO DE PRUEBA
+  private sesionValida(token: string | null): boolean {
+    return !!token &&
+      token === this.session.getToken() &&
+      this.session.puedeUsarModoOffline();
+  }
 
-  activarPro(): void {
+  // Consultar el estado real de la suscripción.
+  async mostrarEstado(): Promise<void> {
+
+    const token = this.session.getToken();
+
     if (
-      this.proActivo ||
-      !this.almacenamientoDisponible
+      this.cargando ||
+      this.activando ||
+      !this.sesionValida(token)
     ) {
       return;
     }
 
-    try {
-      localStorage.setItem(
-        this.clavePro,
-        'activo'
-      );
+    this.conectado = navigator.onLine;
 
-    } catch (error) {
-      console.error(
-        'No se pudo guardar la activación:',
-        error
-      );
-
+    if (!this.conectado) {
       this.mensajePro =
-        'No se pudo guardar la activación. Inténtalo de nuevo.';
-
+        'Sin conexión. No se puede verificar tu plan actual.';
       return;
     }
 
-    // Actualizar interfaz.
-    this.mostrarEstado();
+    this.cargando = true;
 
-    // Conservar el enfoque del mensaje,
-    // como hacía el JavaScript original.
-    setTimeout(() => {
-      this.estadoProElemento?.nativeElement.focus();
-    }, 0);
+    try {
+
+      const suscripcion =
+        await this.api.obtenerActual();
+
+      if (!this.sesionValida(token)) {
+        return;
+      }
+
+      this.suscripcion = suscripcion;
+
+      this.mensajePro = this.proActivo
+        ? 'Tu Plan Pro está activo.'
+        : 'Actualmente tienes el Plan Free.';
+
+    } catch (error) {
+
+      if (this.sesionValida(token)) {
+        this.mensajePro = this.obtenerMensajeError(
+          error,
+          'No se pudo consultar tu suscripción.'
+        );
+      }
+
+    } finally {
+      this.cargando = false;
+    }
   }
 
-  // RESTAURAR ESTADO AL MOSTRAR LA PÁGINA
+  // Activar la prueba gratuita.
+  async activarPro(): Promise<void> {
 
-  @HostListener('window:pageshow')
-  alMostrarPagina(): void {
-    this.mostrarEstado();
-  }
+    const token = this.session.getToken();
 
-  // Si otra pestaña modifica la activación,
-  // actualizar esta pantalla automáticamente.
-  @HostListener('window:storage', ['$event'])
-  alCambiarAlmacenamiento(
-    evento: StorageEvent
-  ): void {
     if (
-      evento.key === this.clavePro ||
-      evento.key === null
+      this.activando ||
+      this.cargando ||
+      !navigator.onLine ||
+      !this.suscripcion?.puedeActivarPrueba ||
+      !this.sesionValida(token)
     ) {
-      this.mostrarEstado();
+      return;
+    }
+
+    this.activando = true;
+
+    let actualizar = false;
+
+    try {
+
+      const suscripcion =
+        await this.api.activarPro();
+
+      if (!this.sesionValida(token)) {
+        return;
+      }
+
+      this.suscripcion = suscripcion;
+
+      this.mensajePro =
+        '¡Activaste correctamente tu prueba de Plan Pro!';
+
+    } catch (error) {
+
+      if (!this.sesionValida(token)) {
+        return;
+      }
+
+      this.mensajePro = this.obtenerMensajeError(
+        error,
+        'No se pudo activar el Plan Pro.'
+      );
+
+      actualizar = true;
+
+    } finally {
+      this.activando = false;
+    }
+
+    if (actualizar && this.sesionValida(token)) {
+      const aviso = this.mensajePro;
+
+      await this.mostrarEstado();
+
+      if (this.sesionValida(token)) {
+        this.mensajePro = aviso;
+      }
+    }
+  }
+
+  private obtenerMensajeError(
+    error: unknown,
+    mensaje: string
+  ): string {
+
+    if (error instanceof HttpErrorResponse) {
+
+      if (error.status === 0 || error.status === 504) {
+        return 'No se pudo conectar con el servidor.';
+      }
+
+      if (error.status === 401) {
+        return 'Tu sesión ha expirado.';
+      }
+
+      return error.error?.mensaje || mensaje;
+    }
+
+    return mensaje;
+  }
+
+  @HostListener('window:online')
+  alConectarse(): void {
+    this.conectado = true;
+    void this.mostrarEstado();
+  }
+
+  @HostListener('window:offline')
+  alDesconectarse(): void {
+    this.conectado = false;
+
+    this.mensajePro =
+      'Sin conexión. La información puede estar desactualizada.';
+  }
+
+  @HostListener('document:visibilitychange')
+  alCambiarVisibilidad(): void {
+
+    if (document.visibilityState === 'visible') {
+      void this.mostrarEstado();
     }
   }
 }
