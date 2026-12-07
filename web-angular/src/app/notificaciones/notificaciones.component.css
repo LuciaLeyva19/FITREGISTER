@@ -224,3 +224,129 @@
     gap: 8px;
   }
 }
+
+/* SOLICITUDES DE LOS CLIENTES */
+
+.resumen-solicitudes {
+  margin-top: 20px;
+}
+
+.resumen-solicitudes h3 {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.resumen-solicitudes p,
+.texto-cargando {
+  color: #a8b7c8;
+  font-size: 13px;
+}
+
+.filtro-estado-solicitud,
+.campo-respuesta textarea {
+  width: 100%;
+  background: #101720;
+  border: 1px solid #354453;
+  border-radius: 8px;
+  color: #f4f8fc;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 14px;
+}
+
+.filtro-estado-solicitud {
+  margin-top: 8px;
+}
+
+.etiqueta-solicitud {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.etiqueta-solicitud[data-estado="pendiente"] {
+  background: #493c20;
+  color: #fcd477;
+}
+
+.etiqueta-solicitud[data-estado="atendida"] {
+  background: #153f37;
+  color: #69f2ce;
+}
+
+.etiqueta-solicitud[data-estado="rechazada"] {
+  background: #49252f;
+  color: #ffabb8;
+}
+
+/* RESPUESTA DEL ENTRENADOR */
+
+.campo-respuesta {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.campo-respuesta label,
+.resumen-solicitudes label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.campo-respuesta textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+
+.campo-respuesta textarea:focus,
+.filtro-estado-solicitud:focus {
+  outline: 2px solid #22dfc0;
+}
+
+.campo-respuesta small {
+  text-align: right;
+  color: #a8b7c8;
+  font-size: 11px;
+}
+
+.respuesta-guardada {
+  margin-top: 15px;
+  padding: 12px;
+  background: #102b2b;
+  border: 1px solid #23504a;
+  border-radius: 9px;
+}
+
+.respuesta-guardada strong {
+  font-size: 13px;
+  color: #69f2ce;
+}
+
+.respuesta-guardada p {
+  white-space: pre-wrap;
+  margin: 8px 0;
+}
+
+.acciones-notificacion .boton-rechazar {
+  border-color: #824553;
+  color: #ffabb8;
+  background: #49252f;
+}
+
+.panel-notificaciones button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.aviso-notificaciones {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid #354453;
+  border-radius: 8px;
+  background: #171f2a;
+  color: #b8c6d4;
+  font-size: 13px;
+}

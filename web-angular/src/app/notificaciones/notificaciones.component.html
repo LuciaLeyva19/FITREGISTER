@@ -1,30 +1,23 @@
-<!-- FITREGISTER - NOTIFICACIONES -->
-
-<!-- CAMPANA EN EL ENCABEZADO -->
+<!-- CAMPANA DE NOTIFICACIONES -->
 
 <button
   #botonCampana
   type="button"
   class="campana-notificaciones"
   aria-haspopup="dialog"
-  [attr.aria-label]="
-    'Notificaciones, ' + sinLeer + ' sin leer'
-  "
+  [attr.aria-label]="'Notificaciones, ' + sinLeer + ' sin leer'"
   (click)="abrirPanel()"
 >
   <span aria-hidden="true">🔔</span>
 
   @if (sinLeer > 0) {
-    <span
-      class="contador-notificaciones"
-      aria-hidden="true"
-    >
-      {{ sinLeer }}
+    <span class="contador-notificaciones">
+      {{ sinLeer > 99 ? '99+' : sinLeer }}
     </span>
   }
 </button>
 
-<!-- PANEL LATERAL -->
+<!-- PANEL DE NOTIFICACIONES -->
 
 <dialog
   #dialogoNotificaciones
@@ -54,10 +47,7 @@
 
   <!-- FILTROS -->
 
-  <div
-    class="filtros-notificaciones"
-    aria-label="Filtrar notificaciones"
-  >
+  <div class="filtros-notificaciones">
 
     <button
       type="button"
@@ -74,114 +64,238 @@
       [attr.aria-pressed]="filtro === 'sin-leer'"
       (click)="cambiarFiltro('sin-leer')"
     >
-      Sin leer
+      Sin leer ({{ sinLeer }})
+    </button>
+
+    <button
+      type="button"
+      class="boton boton-secundario"
+      [attr.aria-pressed]="filtro === 'solicitudes'"
+      (click)="cambiarFiltro('solicitudes')"
+    >
+      Solicitudes ({{ pendientes }})
     </button>
 
   </div>
 
-  <!-- MENSAJES DE ERROR -->
+  <!-- MENSAJES -->
 
-  <p role="status" aria-live="polite">
-    {{ aviso }}
-  </p>
+  @if (aviso) {
+    <p class="aviso-notificaciones" role="status">
+      {{ aviso }}
+    </p>
+  }
 
-  <!-- LISTA DE NOTIFICACIONES -->
+  @if (cargando) {
+    <p class="texto-cargando">
+      Actualizando información...
+    </p>
+  }
 
-  <ul class="lista-notificaciones">
+  <!-- NOTIFICACIONES -->
 
-    @for (item of visibles; track item.id) {
+  @if (filtro !== 'solicitudes') {
 
-      <li
-        class="solicitud-notificacion"
-        [attr.data-leida]="item.leida"
+    <div class="acciones-notificacion">
+
+      <button
+        type="button"
+        class="boton boton-secundario"
+        [disabled]="!conectado || procesando || cargando || sinLeer === 0"
+        (click)="marcarTodasLeidas()"
       >
+        Marcar todas como leídas
+      </button>
 
-        <!-- CLIENTE -->
+    </div>
 
-        <h3>
-          {{ item.cliente }} solicita un cambio
-        </h3>
+    <ul class="lista-notificaciones">
 
-        <!-- PLAN -->
+      @for (item of visibles; track item.id) {
 
-        <p class="plan-notificacion">
-          {{ item.plan }}
-        </p>
-
-        <!-- MENSAJE -->
-
-        <p>
-          {{ item.mensaje }}
-        </p>
-
-        <!-- FECHA -->
-
-        <time
-          [attr.datetime]="item.fecha"
+        <li
+          class="solicitud-notificacion"
+          [attr.data-leida]="item.leida"
         >
-          {{ item.fecha | date:'dd/MM/yyyy, h:mm a' }}
-        </time>
 
-        <!-- ACCIONES -->
+          <h3>{{ item.titulo }}</h3>
 
-        <div class="acciones-notificacion">
-
-          <!-- REVISAR RUTINA -->
-
-          <button
-            type="button"
-            class="boton"
-            (click)="revisarRutina(item)"
-          >
-            Revisar rutina
-          </button>
-
-          <!-- ESTADO ATENDIDA -->
-
-          @if (item.atendida) {
-
-            <span class="estado-atendida">
-              Atendida
-            </span>
-
-          } @else {
-
-            <button
-              type="button"
-              class="boton boton-secundario"
-              (click)="marcarAtendida(item)"
-            >
-              Marcar atendida
-            </button>
-
+          @if (item.cliente) {
+            <p class="plan-notificacion">
+              {{ item.cliente.nombre }}
+              {{ item.cliente.apellidos }}
+            </p>
           }
 
-          <!-- MARCAR LEÍDA -->
+          <p>{{ item.mensaje }}</p>
+
+          <time [attr.datetime]="item.fecha">
+            {{ item.fecha | date:'dd/MM/yyyy, h:mm a' }}
+          </time>
 
           @if (!item.leida) {
 
-            <button
-              type="button"
-              class="boton boton-secundario"
-              (click)="marcarLeida(item)"
-            >
-              Marcar leída
-            </button>
+            <div class="acciones-notificacion">
+
+              <button
+                type="button"
+                class="boton boton-secundario"
+                [disabled]="!conectado || procesando || cargando"
+                (click)="marcarLeida(item)"
+              >
+                Marcar leída
+              </button>
+
+            </div>
 
           }
 
-        </div>
+        </li>
 
-      </li>
+      } @empty {
 
-    } @empty {
+        @if (!cargando && !aviso) {
+          <li>No hay notificaciones en esta vista.</li>
+        }
 
-      <li>
-        No hay notificaciones en esta vista.
-      </li>
+      }
 
-    }
+    </ul>
 
-  </ul>
+  } @else {
+
+    <!-- SOLICITUDES -->
+
+    <div class="resumen-solicitudes">
+
+      <h3>Solicitudes recibidas</h3>
+
+      <p>{{ pendientes }} pendientes de atender.</p>
+
+      <label for="estadoSolicitud">
+        Filtrar por estado
+      </label>
+
+      <select
+        id="estadoSolicitud"
+        class="filtro-estado-solicitud"
+        [(ngModel)]="filtroSolicitud"
+      >
+        <option value="todas">Todas</option>
+        <option value="pendiente">Pendientes</option>
+        <option value="atendida">Atendidas</option>
+        <option value="rechazada">Rechazadas</option>
+      </select>
+
+    </div>
+
+    <ul class="lista-notificaciones">
+
+      @for (item of solicitudesVisibles; track item.id) {
+
+        <li class="solicitud-notificacion">
+
+          <span
+            class="etiqueta-solicitud"
+            [attr.data-estado]="item.estadoAtencion"
+          >
+            {{ item.estadoAtencion | titlecase }}
+          </span>
+
+          <h3>{{ tituloSolicitud(item.tipo) }}</h3>
+
+          <p class="plan-notificacion">
+            @if (item.cliente) {
+              {{ item.cliente.nombre }}
+              {{ item.cliente.apellidos }}
+            } @else {
+              Cliente no disponible
+            }
+          </p>
+
+          <p>{{ item.mensaje }}</p>
+
+          <time [attr.datetime]="item.creadaEn">
+            {{ item.creadaEn | date:'dd/MM/yyyy, h:mm a' }}
+          </time>
+
+          @if (item.estadoAtencion === 'pendiente') {
+
+            <div class="campo-respuesta">
+
+              <label [attr.for]="'respuesta-' + item.id">
+                Respuesta (opcional)
+              </label>
+
+              <textarea
+                [id]="'respuesta-' + item.id"
+                [(ngModel)]="respuestas[item.id]"
+                maxlength="1000"
+                rows="3"
+                placeholder="Escribe tu respuesta..."
+                [disabled]="!conectado || procesando"
+              ></textarea>
+
+              <small>
+                {{ (respuestas[item.id] || '').length }}/1000
+              </small>
+
+            </div>
+
+            <div class="acciones-notificacion">
+
+              <button
+                type="button"
+                class="boton"
+                [disabled]="!conectado || procesando || cargando"
+                (click)="responder(item, 'atendida')"
+              >
+                Atender
+              </button>
+
+              <button
+                type="button"
+                class="boton boton-secundario boton-rechazar"
+                [disabled]="!conectado || procesando || cargando"
+                (click)="responder(item, 'rechazada')"
+              >
+                Rechazar
+              </button>
+
+            </div>
+
+          } @else {
+
+            <div class="respuesta-guardada">
+
+              <strong>Respuesta del entrenador</strong>
+
+              <p>
+                {{ item.respuesta || 'Sin respuesta adicional.' }}
+              </p>
+
+              @if (item.atendidaEn) {
+                <time [attr.datetime]="item.atendidaEn">
+                  {{ item.atendidaEn | date:'dd/MM/yyyy, h:mm a' }}
+                </time>
+              }
+
+            </div>
+
+          }
+
+        </li>
+
+      } @empty {
+
+        @if (!cargando && !aviso) {
+          <li>No hay solicitudes en esta vista.</li>
+        }
+
+      }
+
+    </ul>
+
+  }
 
 </dialog>

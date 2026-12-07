@@ -1,42 +1,22 @@
-import {
-  Component,
-  ElementRef,
-  HostListener,
-  OnInit,
-  ViewChild,
-  inject
-} from '@angular/core';
-
+import {Component,ElementRef,HostListener,OnInit,OnDestroy,ViewChild,inject} from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router } from '@angular/router';
-
-interface Notificacion {
-  id: string;
-  clienteId: string;
-  cliente: string;
-  planId: string;
-  plan: string;
-  mensaje: string;
-  fecha: string;
-  leida: boolean;
-  atendida: boolean;
-}
-
-interface PlanGuardado {
-  id: string;
-  nombre: string;
-}
+import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
+import { SessionService } from '../core/session.service';
+import {NotificacionesApiService,NotificacionApi,SolicitudApi} from './notificaciones-api.service';
 
 @Component({
   selector: 'app-notificaciones',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, FormsModule],
   templateUrl: './notificaciones.component.html',
   styleUrls: ['./notificaciones.component.css']
 })
-export class NotificacionesComponent implements OnInit {
+export class NotificacionesComponent
+  implements OnInit, OnDestroy {
 
-  private readonly router = inject(Router);
+  private readonly api = inject(NotificacionesApiService);
+  private readonly session = inject(SessionService);
 
   @ViewChild('dialogoNotificaciones')
   dialogoNotificaciones?: ElementRef<HTMLDialogElement>;
@@ -44,288 +24,380 @@ export class NotificacionesComponent implements OnInit {
   @ViewChild('botonCampana')
   botonCampana?: ElementRef<HTMLButtonElement>;
 
+  notificaciones: NotificacionApi[] = [];
+  solicitudes: SolicitudApi[] = [];
 
-  private readonly clave =
-    'fitregister-notificaciones-demo-v1';
+  filtro: 'todas' | 'sin-leer' | 'solicitudes' = 'todas';
 
-  private readonly clientes = [
-    { id: 'ana', nombre: 'Ana Torres' },
-    { id: 'diego', nombre: 'Diego Ruiz' },
-    { id: 'sofia', nombre: 'Sofía Vega' }
-  ];
+  filtroSolicitud:
+    'todas' | 'pendiente' | 'atendida' | 'rechazada' = 'todas';
 
-  notificaciones: Notificacion[] = [];
+  respuestas: Record<number, string> = {};
 
-  filtro: 'todas' | 'sin-leer' = 'todas';
-
+  sinLeer = 0;
   aviso = '';
+  cargando = false;
+  procesando = false;
+  conectado = navigator.onLine;
 
-  // INICIALIZACIÓN
+  private destruido = false;
 
+  private temporizador:
+    ReturnType<typeof setInterval> | null = null;
+
+  // Inicializar las notificaciones.
   ngOnInit(): void {
-    this.actualizar();
+    void this.actualizar();
+
+    this.temporizador = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void this.actualizar();
+      }
+    }, 30000);
   }
 
-  // ALMACENAMIENTO LOCAL
+  // Detener la actualización al cerrar sesión.
+  ngOnDestroy(): void {
+    this.destruido = true;
 
-  private leer(): Notificacion[] {
-    const contenido = localStorage.getItem(this.clave);
+    if (this.temporizador !== null) {
+      clearInterval(this.temporizador);
+    }
+  }
 
-    const datos: unknown = JSON.parse(contenido ?? '[]');
+  private sesionValida(token: string | null): boolean {
+    return !this.destruido &&
+      !!token &&
+      token === this.session.getToken() &&
+      this.session.puedeUsarModoOffline();
+  }
 
-    if (!Array.isArray(datos)) {
-      throw new Error('Formato de notificaciones inválido.');
+  // Consultar los datos reales.
+  async actualizar(): Promise<void> {
+    const token = this.session.getToken();
+
+    this.conectado = navigator.onLine;
+
+    if (!this.sesionValida(token)) {
+      return;
     }
 
-    return datos as Notificacion[];
-  }
-
-  private guardar(datos: Notificacion[]): void {
-    localStorage.setItem(
-      this.clave,
-      JSON.stringify(datos)
-    );
-  }
-
-  private leerPlanes(clienteId: string): PlanGuardado[] {
-    const contenido = localStorage.getItem(
-      `fitregister-planes-${clienteId}`
-    );
-
-    const datos: unknown = JSON.parse(contenido ?? '[]');
-
-    if (!Array.isArray(datos)) {
-      return [];
+    if (!this.conectado) {
+      this.aviso = 'Sin conexión. No se pueden actualizar los datos.';
+      return;
     }
 
-    return datos as PlanGuardado[];
-  }
+    if (this.cargando || this.procesando) {
+      return;
+    }
 
-  // GENERAR SOLICITUDES DEMO
+    this.cargando = true;
 
-  private generarEjemplos(): void {
-    const datos = this.leer();
+    try {
+      const [notificaciones, solicitudes] = await Promise.all([
+        this.api.listarNotificaciones(),
+        this.api.listarSolicitudes()
+      ]);
 
-    for (const cliente of this.clientes) {
-      const planes = this.leerPlanes(cliente.id);
-      const plan = planes[0];
-
-      if (
-        !plan ||
-        datos.some(
-          item => item.clienteId === cliente.id
-        )
-      ) {
-        continue;
+      if (!this.sesionValida(token)) {
+        return;
       }
 
-      datos.push({
-        id: crypto.randomUUID(),
-        clienteId: cliente.id,
-        cliente: cliente.nombre,
-        planId: plan.id,
-        plan: plan.nombre,
-        mensaje:
-          'Me gustaría ajustar los ejercicios de este plan. ¿Puedes revisarlo?',
-        fecha: new Date().toISOString(),
-        leida: false,
-        atendida: false
-      });
-    }
-
-    this.guardar(datos);
-  }
-
-  // ACTUALIZAR NOTIFICACIONES
-
-  actualizar(): void {
-    try {
-      this.generarEjemplos();
-
-      this.notificaciones = this.leer();
+      this.notificaciones = notificaciones.notificaciones;
+      this.sinLeer = notificaciones.noLeidas;
+      this.solicitudes = solicitudes;
       this.aviso = '';
 
     } catch (error) {
-      console.error(
-        'No se pudieron cargar las notificaciones:',
-        error
-      );
-
-      this.notificaciones = [];
-      this.aviso =
-        'No se pudieron cargar las notificaciones.';
+      if (this.sesionValida(token)) {
+        this.aviso = this.mensajeError(
+          error,
+          'No se pudieron actualizar las notificaciones.'
+        );
+      }
+    } finally {
+      this.cargando = false;
     }
   }
 
-  // CONTADOR Y FILTROS
+  // Filtrar notificaciones.
+  get visibles(): NotificacionApi[] {
+    return this.notificaciones.filter(item =>
+      this.filtro === 'todas' || !item.leida
+    );
+  }
 
-  get sinLeer(): number {
-    return this.notificaciones.filter(
-      notificacion => !notificacion.leida
+  // Filtrar solicitudes por estado.
+  get solicitudesVisibles(): SolicitudApi[] {
+    return this.solicitudes.filter(item =>
+      this.filtroSolicitud === 'todas' ||
+      item.estadoAtencion === this.filtroSolicitud
+    );
+  }
+
+  get pendientes(): number {
+    return this.solicitudes.filter(
+      item => item.estadoAtencion === 'pendiente'
     ).length;
   }
 
-  get visibles(): Notificacion[] {
-    return this.notificaciones
-      .filter(notificacion =>
-        this.filtro === 'todas' ||
-        !notificacion.leida
-      )
-      .slice()
-      .reverse();
-  }
-
   cambiarFiltro(
-    nuevoFiltro: 'todas' | 'sin-leer'
+    filtro: 'todas' | 'sin-leer' | 'solicitudes'
   ): void {
-    this.filtro = nuevoFiltro;
-    this.aviso = '';
+    this.filtro = filtro;
   }
 
-  // ABRIR Y CERRAR PANEL
-
+  // Abrir y cerrar el panel.
   abrirPanel(): void {
-    this.actualizar();
-
     const dialogo =
       this.dialogoNotificaciones?.nativeElement;
 
     if (dialogo && !dialogo.open) {
       dialogo.showModal();
     }
+
+    void this.actualizar();
   }
 
   cerrarPanel(): void {
-    const dialogo =
-      this.dialogoNotificaciones?.nativeElement;
-
-    if (dialogo?.open) {
-      dialogo.close();
-    }
+    this.dialogoNotificaciones?.nativeElement.close();
   }
 
   devolverFoco(): void {
     this.botonCampana?.nativeElement.focus();
   }
 
-  // CAMBIAR ESTADO
+  // Marcar una notificación como leída.
+  async marcarLeida(item: NotificacionApi): Promise<void> {
+    const token = this.session.getToken();
 
-  private cambiar(
-    id: string,
-    cambios: Partial<Notificacion>
-  ): void {
+    if (
+      !navigator.onLine ||
+      this.procesando ||
+      this.cargando ||
+      !this.sesionValida(token)
+    ) {
+      return;
+    }
+
+    this.procesando = true;
+
     try {
-      const datos = this.leer().map(item =>
-        item.id === id
-          ? { ...item, ...cambios }
-          : item
-      );
+      await this.api.marcarLeida(item.id);
 
-      this.guardar(datos);
-      this.actualizar();
+      if (this.sesionValida(token)) {
+        item.leida = true;
+
+        const solicitud = this.solicitudes.find(
+          s => s.id === item.id
+        );
+
+        if (solicitud) {
+          solicitud.leida = true;
+        }
+
+        this.sinLeer = Math.max(0, this.sinLeer - 1);
+        this.aviso = '';
+      }
 
     } catch (error) {
-      console.error(
-        'No se pudo guardar el cambio:',
-        error
-      );
-
-      this.aviso = 'No se pudo guardar el cambio.';
+      if (this.sesionValida(token)) {
+        this.aviso = this.mensajeError(
+          error,
+          'No se pudo marcar la notificación como leída.'
+        );
+      }
+    } finally {
+      this.procesando = false;
     }
   }
 
-  marcarLeida(item: Notificacion): void {
-    this.cambiar(item.id, {
-      leida: true
-    });
-  }
+  // Marcar todas como leídas.
+  async marcarTodasLeidas(): Promise<void> {
+    const token = this.session.getToken();
 
-  marcarAtendida(item: Notificacion): void {
-    this.cambiar(item.id, {
-      leida: true,
-      atendida: true
-    });
-  }
+    if (
+      !navigator.onLine ||
+      this.procesando ||
+      this.cargando ||
+      !this.sesionValida(token)
+    ) {
+      return;
+    }
 
-  // REVISAR RUTINA
+    this.procesando = true;
 
-  async revisarRutina(
-    item: Notificacion
-  ): Promise<void> {
     try {
-      const planes = this.leerPlanes(item.clienteId);
+      await this.api.marcarTodasLeidas();
 
-      const existe = planes.some(
-        plan => plan.id === item.planId
+      if (this.sesionValida(token)) {
+        this.notificaciones = this.notificaciones.map(
+          item => ({ ...item, leida: true })
+        );
+
+        this.solicitudes = this.solicitudes.map(
+          item => ({ ...item, leida: true })
+        );
+
+        this.sinLeer = 0;
+        this.aviso = '';
+      }
+
+    } catch (error) {
+      if (this.sesionValida(token)) {
+        this.aviso = this.mensajeError(
+          error,
+          'No se pudieron marcar las notificaciones.'
+        );
+      }
+    } finally {
+      this.procesando = false;
+    }
+  }
+
+  // Atender o rechazar una solicitud.
+  async responder(
+    item: SolicitudApi,
+    estado: 'atendida' | 'rechazada'
+  ): Promise<void> {
+    const token = this.session.getToken();
+
+    if (
+      !navigator.onLine ||
+      this.procesando ||
+      this.cargando ||
+      item.estadoAtencion !== 'pendiente' ||
+      !this.sesionValida(token)
+    ) {
+      return;
+    }
+
+    const respuesta =
+      (this.respuestas[item.id] ?? '').trim();
+
+    if (respuesta.length > 1000) {
+      this.aviso = 'La respuesta admite máximo 1000 caracteres.';
+      return;
+    }
+
+    this.procesando = true;
+
+    let mensaje = '';
+
+    try {
+      const actualizada = await this.api.responderSolicitud(
+        item.id,
+        estado,
+        respuesta
       );
 
-      if (!existe) {
-        this.aviso =
-          'El plan de esta solicitud ya no está disponible.';
+      if (!this.sesionValida(token)) {
         return;
       }
 
-      const datos = this.leer().map(actual =>
-        actual.id === item.id
-          ? { ...actual, leida: true }
-          : actual
+      this.solicitudes = this.solicitudes.map(solicitud =>
+        solicitud.id === item.id
+          ? actualizada
+          : solicitud
       );
 
-      this.guardar(datos);
-      this.actualizar();
-
-      // Navegación Angular en lugar de HTML legacy.
-      const navego = await this.router.navigate(
-        ['/rutinas'],
-        {
-          queryParams: {
-            cliente: item.clienteId,
-            plan: item.planId
-          }
-        }
+      this.notificaciones = this.notificaciones.map(
+        notificacion =>
+          notificacion.id === item.id
+            ? {
+                ...notificacion,
+                leida: true,
+                estadoAtencion: actualizada.estadoAtencion
+              }
+            : notificacion
       );
 
-      if (navego) {
-        this.cerrarPanel();
-      } else {
-        this.aviso = 'No se pudo abrir la sección de Rutinas.';
+      if (!item.leida) {
+        this.sinLeer = Math.max(0, this.sinLeer - 1);
       }
 
+      delete this.respuestas[item.id];
+
+      mensaje = estado === 'atendida'
+        ? 'Solicitud atendida correctamente.'
+        : 'Solicitud rechazada correctamente.';
+
     } catch (error) {
-      console.error(
-        'No se pudo abrir el plan:',
-        error
-      );
 
-      this.aviso = 'No se pudo abrir el plan.';
+      mensaje = error instanceof HttpErrorResponse &&
+        error.status === 409
+          ? 'Esta solicitud ya fue respondida.'
+          : this.mensajeError(
+              error,
+              'No se pudo responder la solicitud.'
+            );
+
+    } finally {
+      this.procesando = false;
+    }
+
+    if (this.sesionValida(token)) {
+      await this.actualizar();
+
+      if (this.sesionValida(token)) {
+        this.aviso = [mensaje, this.aviso]
+          .filter(Boolean)
+          .join(' ');
+      }
     }
   }
 
-  // SINCRONIZAR ENTRE PESTAÑAS
+  // Mostrar el nombre del tipo de solicitud.
+  tituloSolicitud(tipo: string): string {
+    const titulos: Record<string, string> = {
+      solicitud_cambio_ejercicio: 'Cambio de ejercicio',
+      solicitud_nueva_rutina: 'Nueva rutina',
+      consulta: 'Consulta del cliente'
+    };
 
-  @HostListener('window:storage', ['$event'])
-  alCambiarAlmacenamiento(
-    evento: StorageEvent
-  ): void {
-    if (
-      evento.key === this.clave ||
-      evento.key?.startsWith('fitregister-planes-') ||
-      evento.key === null
-    ) {
-      this.actualizar();
-    }
+    return titulos[tipo] ?? 'Solicitud del cliente';
   }
-  // RECARGA Y REGRESO A LA PESTAÑA
 
-  @HostListener('window:pageshow')
-  alMostrarPagina(): void {
-    this.actualizar();
+  private mensajeError(
+    error: unknown,
+    mensaje: string
+  ): string {
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 0 || error.status === 504) {
+        return 'No se pudo conectar con el servidor.';
+      }
+
+      if (error.status === 401) {
+        return 'Tu sesión ha expirado. Inicia sesión nuevamente.';
+      }
+
+      if (error.status === 404) {
+        return 'La solicitud ya no está disponible.';
+      }
+
+      return error.error?.mensaje || mensaje;
+    }
+
+    return mensaje;
+  }
+
+  // Actualizar al recuperar la conexión.
+  @HostListener('window:online')
+  alConectarse(): void {
+    this.conectado = true;
+    void this.actualizar();
+  }
+
+  @HostListener('window:offline')
+  alDesconectarse(): void {
+    this.conectado = false;
+    this.aviso = 'Sin conexión. Los datos pueden estar desactualizados.';
   }
 
   @HostListener('document:visibilitychange')
   alCambiarVisibilidad(): void {
     if (document.visibilityState === 'visible') {
-      this.actualizar();
+      void this.actualizar();
     }
   }
 }
