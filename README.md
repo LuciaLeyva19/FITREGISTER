@@ -1,80 +1,90 @@
 # FITREGISTER
-FITREGISTER es un sistema de gestión y seguimiento de entrenamientos que busca facilitar el trabajo de los entrenadores al momento de crear, modificar y asignar rutinas, además de permitir que sus clientes registren y consulten su progreso.
-El sistema estará formado por una aplicación web progresiva (PWA) para entrenadores y una aplicación móvil para clientes. Ambas se comunicarán mediante una API REST y compartirán una base de datos PostgreSQL.
+FITREGISTER es un sistema de gestión y seguimiento de entrenamientos que facilita a los entrenadores crear, modificar y asignar rutinas, y permite a sus clientes registrar y consultar su progreso.
+
+El sistema se forma por tres partes que comparten una sola base de datos PostgreSQL:
+
+| Parte | Para quién | Carpeta |
+|---|---|---|
+| PWA web | Entrenadores | `web-angular/` |
+| Aplicación móvil | Clientes | `movil/` |
+| API REST | Ambas apps (nunca acceden a la base directamente) | `api/` |
+
+## Estado actual (incremento 2)
+Las tres partes ya están conectadas con la API desplegada en Render y la base en Neon.
+
+- **PWA del entrenador:** inicio de sesión y registro, clientes (agregar, ver ficha y cuestionario, desvincular), catálogo de ejercicios con fotos, rutinas semanales, seguimiento del cliente (historial y cumplimiento), notificaciones, plan Pro e instalación como PWA con funcionamiento sin conexión.
+- **App móvil del cliente:** registro e inicio de sesión, vinculación con el entrenador por código, cuestionario inicial, rutina de la semana y de hoy, registro de sesiones (pesos y repeticiones por serie), historial, solicitudes al entrenador y perfil.
+- **API:** todos los endpoints de la tabla de abajo, documentación en Scalar y monitoreo con Grafana Cloud.
+- **Pendiente en las apps:** que la PWA atienda las solicitudes de los clientes (`PATCH /solicitudes/:id`, ya disponible en la API) y las pruebas automatizadas con CI.
+
 ## Tecnologías del proyecto
 | Componente | Tecnología |
 |---|---|
-| PWA web | HTML, CSS y JavaScript |
-| Aplicación móvil | Ionic, Angular y Capacitor |
+| PWA web | Angular 20 (PWA con service worker) |
+| Aplicación móvil | Ionic 9, Angular y Capacitor 8 (Android) |
 | API REST | Node.js y Express 5 |
 | Base de datos | PostgreSQL (Neon) |
 | Acceso a datos | Prisma ORM 7 |
 | Autenticación | JWT y bcrypt |
 | Validación | Zod |
+| Imágenes | Cloudinary |
 | Documentación de la API | Scalar (OpenAPI 3.1) |
+| Monitoreo | OpenTelemetry y Grafana Cloud |
+| Despliegue de la API | Render |
 | Control de versiones | Git y GitHub |
-## Estructura del proyecto
 
+## Estructura del proyecto
 ```text
 FITREGISTER/
-├── api/             # API REST
-├── docs/            # Documentación
-├── movil/           # Aplicación Ionic
-├── pruebas/         # Pruebas del sistema
-├── web/             # Módulos de la PWA
-├── index.html       # Página principal
-├── manifest.webmanifest
-├── sw.js
-├── README.md
-└── .gitignore
+├── api/            # API REST (Express + Prisma)
+│   ├── prisma/     # schema, migraciones y seed de ejercicios
+│   ├── docs/       # especificación OpenAPI que muestra Scalar
+│   └── monitoreo/  # tablero de Grafana
+├── web-angular/    # PWA del entrenador (Angular)
+├── movil/          # App del cliente (Ionic + Capacitor)
+├── pruebas/        # Casos de prueba
+├── docs/           # Documentación del proyecto
+└── README.md
 ```
-## Estado actual
-FITREGISTER se encuentra en desarrollo.
-Actualmente se cuenta con un prototipo de la PWA del entrenador que utiliza datos simulados y almacenamiento local.
-La API REST ya está conectada con PostgreSQL y cuenta con registro, inicio de sesión, vinculación de clientes, catálogo de ejercicios y rutinas.
-La aplicación móvil y la conexión de la PWA con la API están pendientes.
-## Requisitos para ejecutar la PWA
-- Git para clonar el repositorio.
+
+## Requisitos generales
+- Git y Node.js 20.19 o superior (probado con Node 24).
 - Visual Studio Code u otro editor.
-- Un navegador actualizado, como Google Chrome.
-- Un servidor local para ejecutar la aplicación.
-## Cómo ejecutar la PWA
-### 1. Clonar el repositorio
+- Para la app en Android: Android Studio.
 
 ```bash
 git clone https://github.com/LuciaLeyva19/FITREGISTER.git
 cd FITREGISTER
 ```
 
-### 2. Abrir el proyecto
-Abrir la carpeta FITREGISTER en Visual Studio Code.
-### 3. Iniciar el servidor local
-Puedes utilizar la extensión Live Server de Visual Studio Code.
-1. Instalar la extensión Live Server.
-2. Abrir el archivo `index.html` ubicado en la raíz.
-3. Hacer clic en **Go Live**.
-4. Abrir la dirección local que proporciona Live Server.
-También puedes ejecutar la PWA con Node.js:
+## PWA del entrenador (`web-angular/`)
 ```bash
-npx serve .
+cd web-angular
+npm install
+npm start        # ng serve, abre http://localhost:4200
+npm run build    # compilación de producción en dist/
 ```
-### 4. Probar la PWA
-Una vez abierta la aplicación, se pueden revisar los módulos:
-- Inicio
-- Clientes
-- Rutinas
-- Ejercicios
-- Seguimiento
-- Notificaciones
-Actualmente estos módulos trabajan con información simulada.
-## Funcionamiento sin internet
-La PWA utiliza un service worker para almacenar recursos de la interfaz en caché.
-También utiliza almacenamiento local e IndexedDB para guardar información de demostración y representar cambios pendientes de sincronización.
-La sincronización actual es simulada. La conexión real con PostgreSQL se implementará posteriormente mediante la API.
-Para comprobar la carga sin conexión, primero se debe abrir la aplicación con internet y permitir que los recursos se almacenen en caché.
-Después se puede utilizar el modo sin conexión del navegador para comprobar qué recursos siguen disponibles.
+- Usa la API de Render por defecto. Para trabajar con la API local, cambia `apiUrl` en `src/environments/environment.ts` a `http://localhost:4000/api/v1`.
+- El service worker solo funciona en la compilación de producción. Para probar la instalación y el modo sin conexión, sirve la carpeta de `dist/` (por ejemplo con `npx serve`), abre la app con internet una vez y luego activa el modo sin conexión del navegador.
+- Más detalle en `web-angular/README_MIGRACION.md`.
+
+## Aplicación móvil del cliente (`movil/`)
+```bash
+cd movil
+npm install
+npm start                # vista en el navegador (ng serve)
+npm test                 # pruebas unitarias (Vitest) y e2e (Playwright)
+```
+Para generar la app de Android:
+```bash
+npm run build
+npx cap sync android
+npx cap open android     # abre Android Studio para correrla en un emulador o celular
+```
+- Usa la API de Render (`src/environments/environment*.ts`). Para la API local cambia `apiUrl` a `http://localhost:4000/api/v1`.
+
 ## API REST
-**Estado: en desarrollo.** Ya funcionan la autenticación, la vinculación entrenador-cliente, el catálogo de ejercicios y las rutinas.
+**Estado: funcional y desplegada en Render.** Cubre autenticación, vinculación, ejercicios (con fotos en Cloudinary), rutinas semanales, sesiones e historial, cuestionario, solicitudes, notificaciones, plan FREE/PRO y monitoreo.
 
 La API usa Node.js, Express 5 y Prisma 7 con PostgreSQL. La PWA y la app móvil se comunican **solo** con la API, nunca directamente con la base de datos.
 
@@ -137,6 +147,13 @@ La base es compartida, así que **las migraciones solo las maneja el responsable
 
 El plan gratuito de Render apaga el servidor cuando no se usa: la **primera** petición después de un rato puede tardar hasta un minuto en responder.
 
+### Monitoreo (Grafana Cloud)
+La API envía métricas, registros y trazas con OpenTelemetry a Grafana Cloud: peticiones por segundo, errores 5xx, latencia p50/p95/p99, endpoints más usados y más lentos, consultas a PostgreSQL, memoria y event loop.
+
+- Se activa solo si están `OTEL_EXPORTER_OTLP_ENDPOINT` y `OTEL_EXPORTER_OTLP_HEADERS` en el `.env` (o en el panel de Render). Sin ellas la API funciona igual, sin monitoreo.
+- El tablero está en `api/monitoreo/dashboard-grafana.json` (en Grafana: **Dashboards → New → Import**). Tiene la variable `entorno` para separar `local` de `produccion`.
+- Los registros son JSON (pino) e incluyen el `trace_id`, así que desde un error se puede saltar a su traza.
+
 ### Endpoints
 Todas las rutas empiezan con `/api/v1`. Las rutas protegidas necesitan el encabezado `Authorization: Bearer <token>`.
 
@@ -189,26 +206,26 @@ El detalle de cada endpoint (body, respuestas y ejemplos) está en `/api/v1/docs
 - Códigos: 400 datos inválidos, 401 sin token o credenciales incorrectas, 403 sin permiso o límite del plan, 404 no encontrado, 409 duplicado, 500 error interno.
 - El plan gratuito permite hasta 5 clientes vinculados y 10 ejercicios personalizados.
 - Rutinas semanales: cada día lleva `diaSemana` (`lunes` … `domingo`) y se repite cada semana entre `fechaInicio` y `fechaFin`. Los días que no aparecen son de descanso. Al pasar la `fechaFin`, la rutina queda `finalizada`.
-## Aplicación móvil
-**Estado: pendiente de implementación.**
-Se desarrollará con Ionic, Angular y Capacitor para Android.
-Permitirá a los clientes consultar rutinas, registrar pesos y repeticiones, marcar entrenamientos cumplidos y revisar su historial.
-Las instrucciones para ejecutarla se agregarán cuando exista el proyecto Ionic.
+
 ## Control de versiones
-El proyecto utiliza Git y GitHub.
-Las ramas previstas son:
-- `main`: versión estable.
+- `main`: versión estable (lo que se entrega).
 - `develop`: integración de avances.
-- `feature/*`: desarrollo de funcionalidades.
-Los cambios se registrarán mediante commits descriptivos y se integrarán mediante Pull Requests.
+- `feature/api`, `feature/pwa`, `feature/movil`: desarrollo de cada parte.
+
+Los cambios se hacen con commits descriptivos y se integran mediante pull requests hacia `develop` y de ahí a `main`.
+
 ## Documentación
-La documentación de FITREGISTER se encuentra en la carpeta `docs/`.
-- `docs/PROJECT_CONTEXT.md`: contiene la información general del sistema, sus funcionalidades, arquitectura y tecnologías.
-- `docs/incremento-01/CURRENT_TASK.md`: describe las funcionalidades y criterios de aceptación del primer incremento.
-- `docs/incremento-01/IMPLEMENTATION_PLAN.md`: explica las actividades, responsables y pruebas para desarrollar el primer incremento.
-Cada nuevo incremento tendrá su propia carpeta para conservar la documentación y los avances de cada etapa.
+- `docs/PROJECT_CONTEXT.md`: información general del sistema, funcionalidades, arquitectura y tecnologías.
+- `docs/incremento-01/`: alcance, criterios de aceptación y plan del primer incremento.
+- `pruebas/api/CASOS_PRUEBA_API.md`: casos de prueba de la API.
+- `/api/v1/docs` (Scalar): referencia de todos los endpoints.
 
 ## Equipo
 Proyecto integrador de la Universidad Tecnológica del Sur de Sonora.
 
-El desarrollo se encuentra dividido entre PWA web, aplicación móvil, API y base de datos, y pruebas.
+| Integrante | Responsabilidad |
+|---|---|
+| Omar Alejandro Campos Acosta | API REST, base de datos y monitoreo |
+| Lucia Gabriela Leyva Alvarez | PWA del entrenador |
+| Jose Luis Acuña Rivera | Aplicación móvil del cliente |
+| Stephany Valenzuela Rodriguez | Pruebas y despliegue |
