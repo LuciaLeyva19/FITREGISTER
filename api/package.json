@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx watch --import ./telemetria.js server.js",
     "start": "tsx --import ./telemetria.js server.js",
+    "seed": "tsx prisma/seed.js",
     "postinstall": "prisma generate"
   },
   "keywords": [],

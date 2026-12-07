@@ -389,6 +389,9 @@ model Notificacion {
   mensaje        String           @db.Text
   leida          Boolean          @default(false)
   estadoAtencion EstadoAtencion   @default(pendiente) @map("estado_atencion")
+  // Solo en solicitudes: lo que contestó el entrenador y cuándo la atendió o rechazó
+  respuesta      String?          @db.Text
+  atendidaEn     DateTime?        @map("atendida_en")
   creadaEn       DateTime         @default(now()) @map("creada_en")
 
   entrenador  Entrenador   @relation(fields: [entrenadorId], references: [id], onDelete: Cascade)
@@ -396,5 +399,6 @@ model Notificacion {
   suscripcion Suscripcion? @relation(fields: [suscripcionId], references: [id], onDelete: SetNull)
 
   @@index([entrenadorId, leida])
+  @@index([clienteId, tipo])
   @@map("notificaciones")
 }

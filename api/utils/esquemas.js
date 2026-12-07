@@ -269,6 +269,29 @@ export const crearSolicitudSchema = z.object({
     .max(1000, "El mensaje debe tener máximo 1000 caracteres"),
 });
 
+const ESTADOS_ATENCION = ["pendiente", "atendida", "rechazada"];
+
+// GET /solicitudes?estado=pendiente&clienteId=3 (los filtros solo aplican al entrenador)
+export const filtroSolicitudesSchema = z.object({
+  estado: z
+    .enum(ESTADOS_ATENCION, { error: `estado debe ser uno de: ${ESTADOS_ATENCION.join(", ")}` })
+    .optional(),
+  clienteId: z.coerce.number().int().positive("clienteId debe ser mayor que 0").optional(),
+});
+
+// PATCH /solicitudes/:id — el entrenador la atiende o la rechaza (con respuesta opcional)
+export const atenderSolicitudSchema = z.object({
+  estado: z.enum(["atendida", "rechazada"], {
+    error: "estado debe ser 'atendida' o 'rechazada'",
+  }),
+  respuesta: z
+    .string({ error: "respuesta debe ser texto" })
+    .trim()
+    .min(1, "La respuesta no puede ir vacía")
+    .max(1000, "La respuesta debe tener máximo 1000 caracteres")
+    .optional(),
+});
+
 // ─────────────── Notificaciones ───────────────
 
 // GET /notificaciones?soloNoLeidas=true&limite=20 (los query params llegan como texto)

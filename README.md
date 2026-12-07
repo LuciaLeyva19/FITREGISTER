@@ -122,7 +122,7 @@ Levanta el servidor:
 npm run dev
 ```
 
-La base es compartida, así que **las migraciones solo las maneja el responsable de la API**: no corras `prisma migrate` por tu cuenta. Si necesitas un cambio en las tablas o que se carguen o borren datos, pídeselo a él.
+La base es compartida, así que **las migraciones solo las maneja el responsable de la API**: no corras `prisma migrate` por tu cuenta. Si necesitas un cambio en las tablas o que se carguen o borren datos, pídeselo a él. El catálogo general de ejercicios (30, visibles para todos los entrenadores) ya está cargado; se recarga con `npm run seed` sin duplicar.
 
 `npm run dev` usa `tsx watch`, que reinicia el servidor cada vez que guardas un archivo. Si cambias el `.env` o el schema, reinícialo a mano.
 
@@ -179,7 +179,8 @@ Todas las rutas empiezan con `/api/v1`. Las rutas protegidas necesitan el encabe
 | `GET /suscripciones/actual` | Entrenador | Su plan (FREE o PRO), vencimiento y uso de los límites |
 | `POST /suscripciones/activar-pro` | Entrenador | Activar la prueba gratuita de Pro (30 días, una sola vez, sin cobro) |
 | `POST /solicitudes` | Cliente | Enviar una consulta o solicitud a su entrenador: `{ tipo, mensaje }` |
-| `GET /solicitudes` | Cliente | Ver sus solicitudes enviadas y su estado |
+| `GET /solicitudes` | Ambos | Cliente: sus solicitudes con estado y respuesta. Entrenador: las de sus clientes (`?estado=pendiente&clienteId=`) |
+| `PATCH /solicitudes/:id` | Entrenador | Atender o rechazar una solicitud pendiente: `{ estado: "atendida" | "rechazada", respuesta? }` |
 
 El detalle de cada endpoint (body, respuestas y ejemplos) está en `/api/v1/docs`.
 

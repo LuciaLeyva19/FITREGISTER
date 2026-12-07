@@ -212,10 +212,21 @@ const solicitud = {
     tipo: { type: "string", enum: tiposSolicitud },
     mensaje: { type: "string", example: "Hola, tengo una duda con la sentadilla" },
     estadoAtencion: { type: "string", enum: ["pendiente", "atendida", "rechazada"] },
+    respuesta: {
+      type: ["string", "null"],
+      description: "Lo que contestó el entrenador al atenderla o rechazarla (null si no contestó o sigue pendiente)",
+      example: "Cambié la sentadilla por prensa en tu rutina",
+    },
+    atendidaEn: { type: ["string", "null"], format: "date-time", description: "Cuándo la atendió o rechazó" },
     leida: { type: "boolean", description: "Si el entrenador ya la vio" },
     creadaEn: { type: "string", format: "date-time" },
     entrenador: {
       type: "object",
+      properties: { id: { type: "integer" }, nombre: { type: "string" }, apellidos: { type: "string" } },
+    },
+    cliente: {
+      type: ["object", "null"],
+      description: "Quién la envió (null si el cliente borró su cuenta)",
       properties: { id: { type: "integer" }, nombre: { type: "string" }, apellidos: { type: "string" } },
     },
   },
@@ -564,7 +575,9 @@ export const especificacion = {
     },
     {
       name: "Solicitudes",
-      description: "Consultas y solicitudes que el cliente le manda a su entrenador (cambio de ejercicio, nueva rutina o duda).",
+      description:
+        "Consultas y solicitudes que el cliente le manda a su entrenador (cambio de ejercicio, nueva rutina o duda). " +
+        "El entrenador las revisa y las pasa de `pendiente` a `atendida` o `rechazada`, con una respuesta opcional que ve el cliente.",
     },
     {
       name: "Notificaciones",
@@ -1656,13 +1669,57 @@ export const especificacion = {
       },
       get: {
         tags: ["Solicitudes"],
-        summary: "Mis solicitudes enviadas (cliente)",
-        description: "De la más reciente a la más vieja, con su `estadoAtencion` (`pendiente`, `atendida` o `rechazada`).",
+        summary: "Listar solicitudes (cliente: las mías; entrenador: las de mis clientes)",
+        description:
+          "**Cliente:** las que envió, con su `estadoAtencion` y la `respuesta` del entrenador. " +
+          "**Entrenador:** las que le enviaron sus clientes; acepta los filtros `estado` y `clienteId` (el cliente los ignora). " +
+          "Primero las pendientes y luego de la más reciente a la más vieja.",
         security: conToken,
+        parameters: [
+          { name: "estado", in: "query", required: false, schema: { type: "string", enum: ["pendiente", "atendida", "rechazada"] }, description: "Solo entrenador" },
+          { name: "clienteId", in: "query", required: false, schema: { type: "integer", minimum: 1 }, description: "Solo entrenador" },
+        ],
         responses: {
           200: respuestaOk("Lista", { type: "object", properties: { solicitudes: { type: "array", items: ref("Solicitud") } } }),
           401: error401,
           403: error403Rol,
+        },
+      },
+    },
+
+    "/solicitudes/{id}": {
+      patch: {
+        tags: ["Solicitudes"],
+        summary: "Atender o rechazar una solicitud (entrenador)",
+        description:
+          "Cambia una solicitud **pendiente** a `atendida` o `rechazada`, guarda la `respuesta` (opcional) y la fecha, " +
+          "y la marca como leída. Solo se responde una vez: si ya estaba atendida o rechazada responde **409**. " +
+          "Solicitudes de clientes de otro entrenador (o notificaciones que no son solicitudes) → **404**.",
+        security: conToken,
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 } }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["estado"],
+                properties: {
+                  estado: { type: "string", enum: ["atendida", "rechazada"] },
+                  respuesta: { type: "string", minLength: 1, maxLength: 1000 },
+                },
+              },
+              example: { estado: "atendida", respuesta: "Cambié la sentadilla por prensa en tu rutina" },
+            },
+          },
+        },
+        responses: {
+          200: respuestaOk("Solicitud actualizada", { type: "object", properties: { solicitud: ref("Solicitud") } }),
+          400: respuestaError("Datos inválidos", { mensaje: "Datos inválidos" }),
+          401: error401,
+          403: error403Rol,
+          404: respuestaError("No existe o no es de tus clientes", { mensaje: "Solicitud no encontrada" }),
+          409: respuestaError("Ya fue respondida", { mensaje: "La solicitud ya fue atendida" }),
         },
       },
     },
