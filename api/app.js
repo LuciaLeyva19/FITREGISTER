@@ -1,6 +1,10 @@
+import { randomUUID } from "node:crypto";
 import express from "express";
 import cors from "cors";
+import { pinoHttp } from "pino-http";
+import { trace } from "@opentelemetry/api";
 import { Scalar } from "@scalar/express-api-reference";
+import { logger } from "./utils/logger.js";
 
 import saludRoutes from "./routes/salud.routes.js";
 import authRoutes from "./routes/auth.routes.js";
@@ -23,6 +27,29 @@ const origenesPermitidos = (process.env.CORS_ORIGINS || "")
   .split(",")
   .map((origen) => origen.trim())
   .filter(Boolean);
+
+// Registro de cada petición (método, ruta, status, ms). El id es el de la traza de
+// OpenTelemetry y se regresa en X-Request-Id para buscar la petición en Grafana.
+app.use(
+  pinoHttp({
+    logger,
+    genReqId: (req, res) => {
+      const id = trace.getActiveSpan()?.spanContext().traceId ?? randomUUID();
+      res.setHeader("X-Request-Id", id);
+      return id;
+    },
+    autoLogging: {
+      ignore: (req) => req.url.startsWith("/api/v1/docs") || req.url === "/api/v1/salud",
+    },
+    // Sin el token ni cabeceras completas en los registros
+    serializers: {
+      req: (req) => ({ method: req.method, url: req.url }),
+      res: (res) => ({ statusCode: res.statusCode }),
+    },
+    customLogLevel: (req, res, err) =>
+      err || res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info",
+  })
+);
 
 app.use(cors({ origin: origenesPermitidos }));
 app.use(express.json());

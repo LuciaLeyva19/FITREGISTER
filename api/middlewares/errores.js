@@ -36,12 +36,12 @@ export function manejarErrores(err, req, res, next) {
 
   // Prisma: la base tardó demasiado en abrir o terminar una transacción (no se guardó nada)
   if (err.code === "P2028") {
-    console.error(`[${req.method} ${req.originalUrl}] Transacción expirada:`, err.message);
+    req.log.error({ err }, "Transacción expirada");
     return res
       .status(503)
       .json({ mensaje: "La base de datos tardó en responder; no se guardó nada, intenta de nuevo" });
   }
 
-  console.error(`[${req.method} ${req.originalUrl}]`, err);
+  req.log.error({ err }, "Error no controlado");
   res.status(500).json({ mensaje: "Error interno del servidor" });
 }
