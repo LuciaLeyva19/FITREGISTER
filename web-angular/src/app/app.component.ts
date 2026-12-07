@@ -1,23 +1,9 @@
-import {
-  Component,
-  inject,
-  HostListener,
-  OnInit,
-  OnDestroy
-} from '@angular/core';
-
-import {
-  Router,
-  RouterLink,
-  RouterLinkActive,
-  RouterOutlet
-} from '@angular/router';
-
+import { Component, inject, HostListener, OnInit, OnDestroy } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { SessionService } from './core/session.service';
-import { PlanesService } from './rutinas/services/planes.service';
-
 import { NotificacionesComponent } from './notificaciones/notificaciones.component';
 import { InstalacionComponent } from './instalacion/instalacion.component';
+import { SincronizacionService } from './core/sincronizacion.service';
 
 @Component({
   selector: 'app-root',
@@ -41,25 +27,17 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly session = inject(SessionService);
 
   private readonly router = inject(Router);
-  private readonly planesService = inject(PlanesService);
+  private readonly sincronizacionService = inject(SincronizacionService);
 
   // MENÚ
-
   menuAbierto = false;
-
   // ESTADO DE CONEXIÓN
-
   conectado = navigator.onLine;
-
   // SINCRONIZACIÓN LOCAL SIMULADA
-
   private temporizadorSincronizacion:
     ReturnType<typeof setInterval> | null = null;
 
-  private sincronizando = false;
-
   // INICIALIZACIÓN
-
   ngOnInit(): void {
     this.actualizarConexion();
 
@@ -79,7 +57,6 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   // LIMPIEZA
-
   ngOnDestroy(): void {
     if (this.temporizadorSincronizacion) {
       clearInterval(this.temporizadorSincronizacion);
@@ -88,7 +65,6 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   // INICIALES DEL ENTRENADOR
-
   get initials(): string {
     return this.session
       .name()
@@ -100,7 +76,6 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   // MENÚ MÓVIL
-
   abrirMenu(): void {
     this.menuAbierto = true;
   }
@@ -117,7 +92,6 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   // ESTADO DE CONEXIÓN
-
   private actualizarConexion(): void {
     this.conectado = navigator.onLine;
   }
@@ -156,29 +130,25 @@ export class AppComponent implements OnInit, OnDestroy {
     }
   }
 
-  // SINCRONIZACIÓN LOCAL SIMULADA
-
+  // SINCRONIZACIÓN CENTRALIZADA
   private async sincronizarPendientes(): Promise<void> {
+
     if (
-      this.sincronizando ||
-      !navigator.onLine
+      !navigator.onLine ||
+      !this.session.puedeUsarModoOffline() ||
+      this.router.url.split(/[?#]/)[0] === '/rutinas'
     ) {
       return;
     }
 
-    this.sincronizando = true;
-
     try {
-      await this.planesService.sincronizarDemo();
+      await this.sincronizacionService.sincronizar();
 
     } catch (error) {
       console.error(
-        'No se pudo completar la sincronización simulada:',
+        'No se pudo completar la sincronización:',
         error
       );
-
-    } finally {
-      this.sincronizando = false;
     }
   }
 

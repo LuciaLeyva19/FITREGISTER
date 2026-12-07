@@ -1,52 +1,232 @@
-import { Injectable, signal } from '@angular/core';
+/**
+ * Servicio encargado de gestionar el registro, inicio y cierre
+ * de sesión de los entrenadores de FITREGISTER.
+ */
+import { Injectable, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import { environment } from '../../environments/environment';
 
+// Estructura de los datos del usuario.
+interface Usuario {
+  id: number;
+  nombre: string;
+  apellidos: string;
+  correo: string;
+  rol: 'entrenador' | 'cliente';
+}
+
+// Datos que devuelve la API después de la autenticación.
+interface RespuestaAuth {
+  token: string;
+  usuario: Usuario;
+}
+
+// Datos requeridos por la API para registrar un entrenador.
+interface DatosRegistro {
+  nombre: string;
+  apellidos: string;
+  correo: string;
+  contrasena: string;
+  rol: 'entrenador';
+}
+
+// Permite utilizar el servicio en toda la aplicación.
 @Injectable({
   providedIn: 'root'
 })
 export class SessionService {
 
-  private readonly sessionKey = 'fitregister-sesion-demo';
-  private readonly nameKey = 'fitregister-perfil-demo';
+  // Inyección de HttpClient para realizar solicitudes a la API.
+  private readonly http = inject(HttpClient);
 
+  private readonly apiUrl = environment.apiUrl;
+
+  // Claves para almacenar los datos de la sesión en el navegador.
+  private readonly tokenKey = 'fitregister-token';
+  private readonly userKey = 'fitregister-usuario';
+  
+
+  // Señales que mantienen actualizado el estado de la sesión.
   readonly active = signal(
-    sessionStorage.getItem(this.sessionKey) === 'activa'
+    this.obtenerToken() !== null
   );
 
   readonly name = signal(
-    sessionStorage.getItem(this.nameKey)?.trim() || 'Lucía'
+    this.obtenerUsuario()?.nombre || ''
   );
 
-  login(email: string, password: string): boolean {
-    const valid =
-      email.trim().toLowerCase() === 'demo@fitregister.test' &&
-      password === 'FitDemo2026';
+  // Devuelve el token almacenado para realizar solicitudes autenticadas.
+  getToken(): string | null {
+    return this.obtenerToken();
+  }
 
-    if (!valid) {
+  // Obtener el ID del usuario entrenador autenticado.
+  getEntrenadorId(): number | null {
+    const usuario = this.obtenerUsuario();
+
+    if (!usuario || !this.puedeUsarModoOffline()) {
+      return null;
+    }
+
+    return usuario.id;
+  }
+
+  // Envía las credenciales a la API para iniciar sesión.
+  async login(
+    email: string,
+    password: string
+  ): Promise<void> {
+
+    // Convierte el Observable en una promesa para utilizar await.
+    const respuesta = await firstValueFrom(
+      this.http.post<RespuestaAuth>(
+        `${this.apiUrl}/auth/login`,
+        {
+          correo: email.trim().toLowerCase(),
+          contrasena: password
+        }
+      )
+    );
+
+    // Restringe el acceso a la PWA únicamente a entrenadores.
+    if (respuesta.usuario.rol !== 'entrenador') {
+      throw new Error(
+        'Esta aplicación es exclusiva para entrenadores.'
+      );
+    }
+
+    this.guardarSesion(respuesta);
+  }
+
+  // Registra un nuevo entrenador mediante la API.
+  async register(
+    name: string,
+    email: string,
+    password: string
+  ): Promise<void> {
+
+    // Divide el nombre completo en palabras.
+    const partes = name.trim().split(/\s+/);
+
+    // Considera dos apellidos si hay tres o más palabras;
+    // de lo contrario, considera uno.
+    const cantidadApellidos = partes.length >= 3 ? 2 : 1;
+
+    const nombre = partes
+      .slice(0, -cantidadApellidos)
+      .join(' ');
+
+    const apellidos = partes
+      .slice(-cantidadApellidos)
+      .join(' ');
+
+    // Organiza los datos según la estructura que requiere la API.
+    const datos: DatosRegistro = {
+      nombre,
+      apellidos,
+      correo: email.trim().toLowerCase(),
+      contrasena: password,
+      rol: 'entrenador'
+    };
+
+    const respuesta = await firstValueFrom(
+      this.http.post<RespuestaAuth>(
+        `${this.apiUrl}/auth/registro`,
+        datos
+      )
+    );
+
+    this.guardarSesion(respuesta);
+  }
+
+  // Elimina los datos almacenados y desactiva la sesión.
+  logout(): void {
+    sessionStorage.removeItem(this.tokenKey);
+    sessionStorage.removeItem(this.userKey);
+
+    this.active.set(false);
+    this.name.set('');
+  }
+
+  // Guarda el token y los datos del usuario durante la sesión.
+  private guardarSesion(
+    respuesta: RespuestaAuth
+  ): void {
+
+    sessionStorage.setItem(
+      this.tokenKey,
+      respuesta.token
+    );
+
+    // Convierte los datos del usuario a texto para poder almacenarlos.
+    sessionStorage.setItem(
+      this.userKey,
+      JSON.stringify(respuesta.usuario)
+    );
+
+    this.name.set(respuesta.usuario.nombre);
+    this.active.set(true);
+  }
+
+  // Recupera el token almacenado en el navegador.
+  private obtenerToken(): string | null {
+    return sessionStorage.getItem(this.tokenKey);
+  }
+
+  // Recupera los datos del usuario y los convierte nuevamente en un objeto.
+  private obtenerUsuario(): Usuario | null {
+    const guardado = sessionStorage.getItem(this.userKey);
+
+    if (!guardado) {
+      return null;
+    }
+
+    try {
+      return JSON.parse(guardado) as Usuario;
+    } catch {
+      // Evita errores si los datos almacenados tienen un formato incorrecto.
+      return null;
+    }
+  }
+
+
+  // Comprueba si existe una sesión local apta para modo offline.
+  puedeUsarModoOffline(): boolean {
+    const token = this.obtenerToken();
+    const usuario = this.obtenerUsuario();
+
+    if (!token || !usuario || usuario.rol !== 'entrenador') {
       return false;
     }
 
-    sessionStorage.setItem(this.sessionKey, 'activa');
-    sessionStorage.removeItem(this.nameKey);
+    try {
+      const partes = token.split('.');
 
-    this.name.set('Lucía');
-    this.active.set(true);
+      if (partes.length !== 3) {
+        return false;
+      }
 
-    return true;
+      const base64 = partes[1]
+        .replace(/-/g, '+')
+        .replace(/_/g, '/');
+
+      const payload = JSON.parse(
+        atob(base64.padEnd(
+          Math.ceil(base64.length / 4) * 4,
+          '='
+        ))
+      );
+
+      return (
+        typeof payload.exp === 'number' &&
+        payload.exp * 1000 > Date.now() &&
+        payload.id === usuario.id
+      );
+
+    } catch {
+      return false;
+    }
   }
 
-  register(name: string): void {
-    sessionStorage.setItem(this.sessionKey, 'activa');
-    sessionStorage.setItem(this.nameKey, name);
-
-    this.name.set(name);
-    this.active.set(true);
-  }
-
-  logout(): void {
-    sessionStorage.removeItem(this.sessionKey);
-    sessionStorage.removeItem(this.nameKey);
-
-    this.active.set(false);
-    this.name.set('Lucía');
-  }
 }

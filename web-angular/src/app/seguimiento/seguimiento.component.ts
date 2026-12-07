@@ -1,20 +1,14 @@
-import {
-  Component,
-  HostListener,
-  OnInit,
-  inject
-} from '@angular/core';
-
+import { Component, HostListener, OnInit, OnDestroy, ElementRef, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-
-import {
-  ClientePlan,
-  PlanSemanal
-} from '../rutinas/models/plan.model';
-
+import { ClientePlan, PlanSemanal, DiaSemana } from '../rutinas/models/plan.model';
 import { PlanesService } from '../rutinas/services/planes.service';
+import { ClientesService } from '../clientes/services/clientes.service';
+import { SincronizacionService } from '../core/sincronizacion.service';
+import { SeguimientoService } from './services/seguimiento.service';
+import { SesionHistorialApi, TipoPlanApi, RegistroSerieApi } from './models/sesion-api.model';
+import { CargandoComponent } from '../shared/components/cargando/cargando.component';
 
 type EstadoSeguimiento =
   | 'completada'
@@ -22,7 +16,9 @@ type EstadoSeguimiento =
   | 'pendiente'
   | 'sin-registro'
   | 'descanso'
-  | 'sin-programacion';
+  | 'sin-programacion'
+  | 'sugerida'
+  | 'sin-datos';
 
 interface DiaSeguimiento {
   clave: string;
@@ -32,13 +28,7 @@ interface DiaSeguimiento {
   estado: EstadoSeguimiento;
   estadoTexto: string;
   esHoy: boolean;
-}
-
-interface RegistroCumplimiento {
-  clienteId: string;
-  planId: string;
-  fecha: string;
-  estado: string;
+  sesiones: SesionHistorialApi[];
 }
 
 interface PeriodoPlan {
@@ -47,37 +37,74 @@ interface PeriodoPlan {
   anterior: boolean;
 }
 
+interface EjercicioEntrenamiento {
+  clave: string;
+  nombre: string;
+  series: RegistroSerieApi[];
+}
+
 @Component({
   selector: 'app-seguimiento',
   standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule
-  ],
+  imports: [CommonModule,FormsModule, CargandoComponent],
   templateUrl: './seguimiento.component.html',
   styleUrls: ['./seguimiento.component.css']
 })
-export class SeguimientoComponent implements OnInit {
+export class SeguimientoComponent
+  implements OnInit, OnDestroy {
+
+
+  // SERVICIOS
 
   private readonly route = inject(ActivatedRoute);
-  private readonly planesService = inject(PlanesService);
 
-  readonly clientes: ClientePlan[] = [
-    {
-      id: 'diego',
-      nombre: 'Diego Ruiz'
-    },
-    {
-      id: 'ana',
-      nombre: 'Ana Torres'
-    },
-    {
-      id: 'sofia',
-      nombre: 'Sofía Vega'
-    }
-  ];
+  private readonly planesService =
+    inject(PlanesService);
 
-  readonly diasSemana = [
+  private readonly clientesService =
+    inject(ClientesService);
+
+  private readonly sincronizacionService =
+    inject(SincronizacionService);
+
+  private readonly seguimientoService =
+    inject(SeguimientoService);
+
+  // ESTADO GENERAL
+
+  clientes: ClientePlan[] = [];
+
+  cargandoClientes = false;
+  conectado = navigator.onLine;
+
+  private actualizandoDatos = false;
+  private destruido = false;
+
+  // HISTORIAL DE ENTRENAMIENTOS
+
+  sesionesSemana: SesionHistorialApi[] = [];
+
+  tipoPlan: TipoPlanApi | null = null;
+  historialDesde: string | null = null;
+
+  cargandoHistorial = false;
+  historialDisponible = false;
+  historialLocal = false;
+
+  errorHistorial = '';
+
+  private versionHistorial = 0;
+
+  // VENTANA DE DETALLE DEL ENTRENAMIENTO
+
+  @ViewChild('dialogEntrenamiento')
+  dialogEntrenamiento!: ElementRef<HTMLDialogElement>;
+
+  diaEntrenamiento: DiaSeguimiento | null = null;
+
+  // DÍAS Y ESTADOS
+
+  readonly diasSemana: DiaSemana[] = [
     'lunes',
     'martes',
     'miercoles',
@@ -91,19 +118,15 @@ export class SeguimientoComponent implements OnInit {
     EstadoSeguimiento,
     string
   > = {
-    completada: 'Completada',
-    'no-entreno': 'No entrenó',
-    pendiente: 'Pendiente',
-    'sin-registro': 'Sin registro',
-    descanso: 'Descanso',
-    'sin-programacion': 'Sin programación'
-  };
-
-  private readonly claveDesvinculados =
-    'fitregister-clientes-desvinculados-demo';
-
-  private readonly claveCumplimiento =
-    'fitregister-cumplimiento-demo';
+      completada: 'Completada',
+      'no-entreno': 'No entrenó',
+      pendiente: 'Pendiente',
+      'sin-registro': 'Sin registro',
+      descanso: 'Descanso',
+      'sin-programacion': 'Sin programación',
+      sugerida: 'Sesión sugerida',
+      'sin-datos': 'Sin datos disponibles'
+    };
 
   private readonly formatoDia =
     new Intl.DateTimeFormat('es-MX', {
@@ -135,16 +158,13 @@ export class SeguimientoComponent implements OnInit {
 
   vistaVisible = false;
 
-  inicioSemana = this.lunesDe(new Date());
+  inicioSemana = this.lunesDe(this.hoyLocal());
 
   diasCalendario: DiaSeguimiento[] = [];
 
   rangoSemana = '';
-
   periodoTexto = '';
-
   porcentajeSemana = '—';
-
   resumenSemana = '';
 
   cargandoPlanes = false;
@@ -155,27 +175,77 @@ export class SeguimientoComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
 
-    const clienteId =
-      this.route.snapshot.queryParamMap.get('cliente');
+    this.cargandoClientes = true;
 
-    if (!clienteId) {
-      return;
-    }
+    try {
 
-    const inicial = this.clientes.find(
-      cliente => cliente.id === clienteId
-    );
+      const clientesApi =
+        await this.clientesService.listar();
 
-    if (inicial) {
-      await this.seleccionarCliente(inicial);
-    } else {
-      this.limpiarSeleccion(
-        'El cliente del enlace no está disponible.'
+      if (this.destruido) return;
+
+      this.clientes = clientesApi.map(cliente => ({
+        id: String(cliente.id),
+        nombre: `${cliente.nombre} ${cliente.apellidos}`.trim()
+      }));
+
+      const clienteId =
+        this.route.snapshot.queryParamMap.get('cliente');
+
+      if (!clienteId) return;
+
+      const inicial = this.clientes.find(
+        cliente => cliente.id === clienteId
       );
+
+      if (inicial) {
+
+        await this.seleccionarCliente(inicial);
+
+      } else {
+
+        this.limpiarSeleccion(
+          'El cliente del enlace no está disponible.'
+        );
+      }
+
+    } catch (error) {
+
+      console.error(error);
+
+      if (!this.destruido) {
+
+        this.aviso =
+          'No se pudieron consultar los clientes vinculados.';
+      }
+
+    } finally {
+
+      this.cargandoClientes = false;
     }
   }
 
+  ngOnDestroy(): void {
+
+    this.destruido = true;
+
+    this.versionCarga++;
+    this.versionHistorial++;
+  }
+
   // UTILIDADES DE FECHAS
+
+  private hoyLocal(): Date {
+
+    const fecha = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Hermosillo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(new Date());
+
+    return this.fechaLocal(fecha);
+  }
 
   private sumarDias(
     fecha: Date,
@@ -267,40 +337,11 @@ export class SeguimientoComponent implements OnInit {
       .replace(/[\u0300-\u036f]/g, '');
   }
 
-  private leerLista<T>(clave: string): T[] {
-
-    const datos = JSON.parse(
-      localStorage.getItem(clave) ?? '[]'
-    );
-
-    if (!Array.isArray(datos)) {
-      throw new Error(
-        'Los datos guardados no son una lista.'
-      );
-    }
-
-    return datos as T[];
-  }
-
   // CLIENTES VINCULADOS
 
   get clientesVinculados(): ClientePlan[] {
 
-    const datos = this.leerLista<string>(
-      this.claveDesvinculados
-    );
-
-    if (datos.some(id => typeof id !== 'string')) {
-      throw new Error(
-        'No se pudo leer la vinculación de clientes.'
-      );
-    }
-
-    const desvinculados = new Set(datos);
-
-    return this.clientes.filter(
-      cliente => !desvinculados.has(cliente.id)
-    );
+    return this.clientes;
   }
 
   get resultadosClientes(): ClientePlan[] {
@@ -320,44 +361,56 @@ export class SeguimientoComponent implements OnInit {
       return [];
     }
 
-    try {
-      return this.clientesVinculados
-        .filter(cliente =>
-          this.normalizar(cliente.nombre).includes(
-            consulta
-          )
+    return this.clientesVinculados
+      .filter(cliente =>
+        this.normalizar(cliente.nombre).includes(
+          consulta
         )
-        .slice(0, 8);
-    } catch {
-      return [];
-    }
+      )
+      .slice(0, 8);
   }
 
   get mensajeResultados(): string {
 
-    try {
-      return this.clientesVinculados.length
-        ? 'No hay clientes vinculados con ese nombre.'
-        : 'Aún no tienes clientes vinculados.';
-    } catch {
-      return 'No se pudo consultar la lista de clientes vinculados.';
-    }
+    return this.clientesVinculados.length
+      ? 'No hay clientes vinculados con ese nombre.'
+      : 'Aún no tienes clientes vinculados.';
+  }
+
+  private limpiarHistorial(): void {
+    this.cerrarEntrenamiento();
+    this.versionHistorial++;
+
+    this.sesionesSemana = [];
+
+    this.historialDisponible = false;
+    this.historialLocal = false;
+    this.cargandoHistorial = false;
+
+    this.tipoPlan = null;
+    this.historialDesde = null;
+
+    this.errorHistorial = '';
+
+    this.porcentajeSemana = '—';
+    this.resumenSemana = '';
   }
 
   cambiarBusquedaCliente(): void {
 
     this.versionCarga++;
 
+    this.limpiarHistorial();
+
     this.clienteSeleccionado = null;
 
     this.planes = [];
-
     this.planIdSeleccionado = '';
 
     this.vistaVisible = false;
+    this.cargandoPlanes = false;
 
     this.diasCalendario = [];
-
     this.periodoTexto = '';
 
     this.resultadosVisibles =
@@ -373,11 +426,13 @@ export class SeguimientoComponent implements OnInit {
       !this.clienteSeleccionado &&
       this.busquedaCliente.trim()
     ) {
+
       this.resultadosVisibles = true;
     }
   }
 
   cerrarResultados(): void {
+
     this.resultadosVisibles = false;
   }
 
@@ -386,6 +441,7 @@ export class SeguimientoComponent implements OnInit {
   ): void {
 
     if (evento.key === 'Escape') {
+
       this.cerrarResultados();
     }
   }
@@ -401,6 +457,7 @@ export class SeguimientoComponent implements OnInit {
       objetivo instanceof Element &&
       !objetivo.closest('.buscador-cliente')
     ) {
+
       this.cerrarResultados();
     }
   }
@@ -409,18 +466,19 @@ export class SeguimientoComponent implements OnInit {
 
     this.versionCarga++;
 
+    this.limpiarHistorial();
+
     this.clienteSeleccionado = null;
 
     this.busquedaCliente = '';
 
     this.planes = [];
-
     this.planIdSeleccionado = '';
 
     this.vistaVisible = false;
+    this.cargandoPlanes = false;
 
     this.diasCalendario = [];
-
     this.periodoTexto = '';
 
     this.cerrarResultados();
@@ -434,28 +492,20 @@ export class SeguimientoComponent implements OnInit {
       return false;
     }
 
-    try {
-      const disponible = this.clientesVinculados.some(
-        cliente =>
-          cliente.id === this.clienteSeleccionado?.id
-      );
+    const disponible = this.clientesVinculados.some(
+      cliente =>
+        cliente.id === this.clienteSeleccionado?.id
+    );
 
-      if (disponible) {
-        return true;
-      }
-
-      const nombre = this.clienteSeleccionado.nombre;
-
-      this.limpiarSeleccion(
-        `${nombre} ya no está vinculado. Selecciona otro cliente.`
-      );
-
-    } catch {
-
-      this.limpiarSeleccion(
-        'No se pudo comprobar la vinculación del cliente.'
-      );
+    if (disponible) {
+      return true;
     }
+
+    const nombre = this.clienteSeleccionado.nombre;
+
+    this.limpiarSeleccion(
+      `${nombre} ya no está vinculado. Selecciona otro cliente.`
+    );
 
     return false;
   }
@@ -463,6 +513,7 @@ export class SeguimientoComponent implements OnInit {
   private revisarVinculacion(): void {
 
     if (this.clienteSeleccionado) {
+
       this.validarClienteActual();
     }
   }
@@ -471,28 +522,20 @@ export class SeguimientoComponent implements OnInit {
     seleccionado: ClientePlan
   ): Promise<void> {
 
-    let disponible: ClientePlan | undefined;
-
-    try {
-      disponible = this.clientesVinculados.find(
-        cliente => cliente.id === seleccionado.id
-      );
-
-    } catch {
-      this.limpiarSeleccion(
-        'No se pudo comprobar la vinculación del cliente.'
-      );
-
-      return;
-    }
+    const disponible = this.clientesVinculados.find(
+      cliente => cliente.id === seleccionado.id
+    );
 
     if (!disponible) {
+
       this.limpiarSeleccion(
         'Ese cliente ya no está vinculado.'
       );
 
       return;
     }
+
+    this.limpiarHistorial();
 
     this.clienteSeleccionado = disponible;
 
@@ -518,16 +561,16 @@ export class SeguimientoComponent implements OnInit {
   ): PeriodoPlan {
 
     const tieneInicio = Boolean(plan.fechaInicio);
-
     const tieneFin = Boolean(plan.fechaFin);
 
     if (tieneInicio || tieneFin) {
 
       if (
         !this.fechaValida(plan.fechaInicio) ||
-        !this.fechaValida(plan.fechaFin) ||
-        plan.fechaInicio > plan.fechaFin
+        (tieneFin && !this.fechaValida(plan.fechaFin)) ||
+        (tieneFin && plan.fechaInicio > plan.fechaFin)
       ) {
+
         throw new Error(
           'Este plan tiene un periodo inválido. Corrígelo en Rutinas.'
         );
@@ -535,7 +578,7 @@ export class SeguimientoComponent implements OnInit {
 
       return {
         inicio: plan.fechaInicio,
-        fin: plan.fechaFin,
+        fin: plan.fechaFin || '',
         anterior: false
       };
     }
@@ -545,11 +588,13 @@ export class SeguimientoComponent implements OnInit {
       : null;
 
     return {
+
       inicio:
         creacion &&
-        !Number.isNaN(creacion.getTime())
+          !Number.isNaN(creacion.getTime())
           ? this.claveFecha(creacion)
           : '',
+
       fin: '',
       anterior: true
     };
@@ -559,15 +604,15 @@ export class SeguimientoComponent implements OnInit {
 
     const plan = this.planSeleccionado;
 
-    if (!plan) {
-      return;
-    }
+    if (!plan) return;
 
     try {
 
       const periodo = this.obtenerPeriodo(plan);
 
-      const hoy = this.claveFecha(new Date());
+      const hoy = this.claveFecha(
+        this.hoyLocal()
+      );
 
       let referencia = hoy;
 
@@ -575,12 +620,14 @@ export class SeguimientoComponent implements OnInit {
         periodo.inicio &&
         hoy < periodo.inicio
       ) {
+
         referencia = periodo.inicio;
 
       } else if (
         periodo.fin &&
         hoy > periodo.fin
       ) {
+
         referencia = periodo.fin;
       }
 
@@ -589,8 +636,9 @@ export class SeguimientoComponent implements OnInit {
       );
 
     } catch {
+
       this.inicioSemana = this.lunesDe(
-        new Date()
+        this.hoyLocal()
       );
     }
   }
@@ -599,50 +647,78 @@ export class SeguimientoComponent implements OnInit {
     reubicar = false
   ): Promise<void> {
 
+    if (this.destruido) return;
+
     const cliente = this.clienteSeleccionado;
 
     const anterior = this.planIdSeleccionado;
 
     const version = ++this.versionCarga;
 
+    this.limpiarHistorial();
+
     this.planes = [];
-
     this.vistaVisible = false;
-
     this.cargandoPlanes = true;
 
+    this.diasCalendario = [];
+
     if (!cliente) {
+
       this.planIdSeleccionado = '';
 
       this.aviso =
         'Busca y selecciona un cliente para ver su calendario.';
 
       this.cargandoPlanes = false;
+
       return;
     }
 
     if (!this.validarClienteActual()) {
+
       this.cargandoPlanes = false;
+
       return;
     }
 
+    const consultaVigente = () =>
+
+      !this.destruido &&
+      version === this.versionCarga &&
+      this.clienteSeleccionado?.id === cliente.id;
+
     try {
 
-      // Reutiliza los planes guardados por Rutinas.
-      const planes = await this.planesService.listar(
-        cliente.id
-      );
+      // Actualizar las rutinas confirmadas.
 
-      if (
-        version !== this.versionCarga ||
-        this.clienteSeleccionado?.id !== cliente.id
-      ) {
-        return;
+      if (navigator.onLine) {
+
+        try {
+
+          await this.planesService
+            .consultarRutinasRemotas(cliente.id);
+
+        } catch (error) {
+
+          console.error(
+            'No se pudieron actualizar las rutinas:',
+            error
+          );
+        }
       }
+
+      if (!consultaVigente()) return;
+
+      const planes = await this.planesService
+        .listarConfirmados(cliente.id);
+
+      if (!consultaVigente()) return;
 
       this.planes = planes;
 
       if (!planes.length) {
+
         this.planIdSeleccionado = '';
 
         this.aviso =
@@ -660,14 +736,18 @@ export class SeguimientoComponent implements OnInit {
         : String(planes[0].id);
 
       if (reubicar || !conservaPlan) {
+
         this.ubicarSemanaDelPlan();
       }
 
-      this.mostrarSemana();
+      this.actualizarSemana();
 
-    } catch {
+    } catch (error) {
 
-      if (version === this.versionCarga) {
+      if (consultaVigente()) {
+
+        console.error(error);
+
         this.aviso =
           'No se pudieron leer los planes guardados.';
       }
@@ -675,13 +755,117 @@ export class SeguimientoComponent implements OnInit {
     } finally {
 
       if (version === this.versionCarga) {
+
         this.cargandoPlanes = false;
       }
     }
   }
 
   cambiarPlan(): void {
+
     this.ubicarSemanaDelPlan();
+
+    this.actualizarSemana();
+  }
+
+  // HISTORIAL REAL
+
+  private async consultarHistorialSemana(): Promise<void> {
+
+    this.limpiarHistorial();
+
+    const version = this.versionHistorial;
+
+    const cliente = this.clienteSeleccionado;
+    const plan = this.planSeleccionado;
+
+    if (!cliente || !plan || this.destruido) {
+
+      return;
+    }
+
+    const clienteId = Number(cliente.id);
+
+    const rutinaId = Number(
+      plan.id.replace('api:', '')
+    );
+
+    const desde = this.claveFecha(
+      this.inicioSemana
+    );
+
+    const hasta = this.claveFecha(
+      this.sumarDias(this.inicioSemana, 6)
+    );
+
+    const consultaVigente = () =>
+
+      !this.destruido &&
+      version === this.versionHistorial &&
+      this.clienteSeleccionado?.id === cliente.id &&
+      this.planSeleccionado?.id === plan.id &&
+      this.claveFecha(this.inicioSemana) === desde;
+
+    this.cargandoHistorial = true;
+
+    try {
+
+      const respuesta =
+        await this.seguimientoService.consultarHistorial(
+          clienteId,
+          desde,
+          hasta
+        );
+
+      if (!consultaVigente()) return;
+
+      this.tipoPlan = respuesta.plan;
+
+      this.historialDesde = respuesta.historialDesde;
+
+      this.historialLocal = respuesta.desdeCache;
+
+      this.sesionesSemana = respuesta.sesiones.filter(
+        sesion =>
+          sesion.rutina.id === rutinaId &&
+          sesion.fecha >= desde &&
+          sesion.fecha <= hasta
+      );
+
+      this.historialDisponible = true;
+
+    } catch (error) {
+
+      if (!consultaVigente()) return;
+
+      console.error(
+        'No se pudo consultar el historial:',
+        error
+      );
+
+      this.errorHistorial = navigator.onLine
+
+        ? 'No se pudieron consultar los entrenamientos del cliente.'
+
+        : 'No hay historial disponible sin conexión para esta semana.';
+
+    } finally {
+
+      if (consultaVigente()) {
+
+        this.cargandoHistorial = false;
+
+        this.mostrarSemana();
+      }
+    }
+  }
+
+  private actualizarSemana(): void {
+
+    if (this.destruido) return;
+
+    void this.consultarHistorialSemana();
+
     this.mostrarSemana();
   }
 
@@ -689,35 +873,33 @@ export class SeguimientoComponent implements OnInit {
 
   mostrarSemana(): void {
 
-    if (!this.validarClienteActual()) {
+    if (
+      this.destruido ||
+      !this.validarClienteActual()
+    ) {
+
       return;
     }
-
-    const cliente = this.clienteSeleccionado;
 
     const plan = this.planSeleccionado;
 
-    if (!cliente || !plan) {
+    if (!plan) {
+
       this.vistaVisible = false;
+
       return;
     }
-
-    let registros: RegistroCumplimiento[];
 
     let periodo: PeriodoPlan;
 
     try {
 
-      registros =
-        this.leerLista<RegistroCumplimiento>(
-          this.claveCumplimiento
-        );
-
       periodo = this.obtenerPeriodo(plan);
 
       if (!Array.isArray(plan.dias)) {
+
         throw new Error(
-          'Este plan no tiene días válidos. Revísalo en Rutinas.'
+          'Este plan no tiene días válidos.'
         );
       }
 
@@ -726,13 +908,21 @@ export class SeguimientoComponent implements OnInit {
       this.vistaVisible = false;
 
       this.aviso = error instanceof Error
+
         ? error.message
+
         : 'No se pudo mostrar el calendario.';
 
       return;
     }
 
-    const fechaHoy = this.claveFecha(new Date());
+    const fechaHoy = this.claveFecha(
+      this.hoyLocal()
+    );
+
+    const lunes = this.claveFecha(
+      this.inicioSemana
+    );
 
     const domingo = this.sumarDias(
       this.inicioSemana,
@@ -741,9 +931,7 @@ export class SeguimientoComponent implements OnInit {
 
     const tarjetas: DiaSeguimiento[] = [];
 
-    let programadas = 0;
-
-    let completadas = 0;
+    const diasProgramados = new Set<DiaSemana>();
 
     for (
       const [indice, dia] of this.diasSemana.entries()
@@ -757,64 +945,86 @@ export class SeguimientoComponent implements OnInit {
       const clave = this.claveFecha(fecha);
 
       const vigente =
-        (!periodo.inicio ||
-          clave >= periodo.inicio) &&
-        (!periodo.fin ||
-          clave <= periodo.fin);
+
+        (!periodo.inicio || clave >= periodo.inicio) &&
+
+        (!periodo.fin || clave <= periodo.fin);
 
       const rutina = vigente
-        ? plan.dias.find(
-            item => item.dia === dia
-          )
-        : null;
 
-      let estado: EstadoSeguimiento = vigente
-        ? 'descanso'
-        : 'sin-programacion';
+        ? plan.dias.find(item => item.dia === dia)
+
+        : null;
 
       if (rutina) {
 
-        programadas++;
+        diasProgramados.add(dia);
+      }
 
-        // Usamos una copia invertida y find()
-        // para obtener el último registro válido.
+      const sesionesDia = this.historialDisponible
 
-        const registro: RegistroCumplimiento | undefined =
-          [...registros]
-            .reverse()
-            .find(
-              (item: RegistroCumplimiento) =>
-                item != null &&
-                item.clienteId === cliente.id &&
-                item.planId === plan.id &&
-                item.fecha === clave &&
-                (
-                  item.estado === 'completada' ||
-                  item.estado === 'no-entreno'
-                )
-            );
+        ? this.sesionesSemana.filter(
+          sesion =>
+            sesion.fecha === clave &&
+            sesion.estado === 'completada'
+        )
 
-        estado = clave < fechaHoy
-          ? 'sin-registro'
-          : 'pendiente';
+        : [];
 
-        if (clave <= fechaHoy && registro) {
-          estado = registro.estado as EstadoSeguimiento;
-        }
+      const nombres = sesionesDia.map(
+        sesion =>
+          sesion.dia?.nombre ?? sesion.rutina.nombre
+      );
 
-        if (estado === 'completada') {
-          completadas++;
-        }
+      let estado: EstadoSeguimiento = !vigente
+
+        ? 'sin-programacion'
+
+        : rutina
+
+          ? 'sugerida'
+
+          : 'sin-datos';
+
+      if (sesionesDia.length > 0) {
+
+        estado = 'completada';
+
+      } else if (
+        vigente &&
+        this.historialDisponible &&
+        (!this.historialDesde ||
+          clave >= this.historialDesde)
+      ) {
+
+        estado = rutina
+          ? 'sugerida'
+          : 'sin-registro';
       }
 
       tarjetas.push({
+
         clave,
+
         fecha,
-        fechaTexto: this.formatoDia.format(fecha),
-        rutinaNombre: rutina?.nombre ?? null,
+
+        fechaTexto:
+          this.formatoDia.format(fecha),
+
+        rutinaNombre: nombres.length
+
+          ? nombres.join(' · ')
+
+          : rutina?.nombre ?? null,
+
         estado,
-        estadoTexto: this.nombresEstados[estado],
-        esHoy: clave === fechaHoy
+
+        estadoTexto:
+          this.nombresEstados[estado],
+
+        esHoy: clave === fechaHoy,
+
+        sesiones: sesionesDia
       });
     }
 
@@ -822,19 +1032,28 @@ export class SeguimientoComponent implements OnInit {
 
     this.aviso = '';
 
+    // Mostrar el periodo del plan.
+
     if (periodo.anterior) {
+
       this.periodoTexto =
-        'Plan anterior sin periodo definido. Se muestra desde su creación; asigna sus fechas en Rutinas.';
+        'Plan anterior sin periodo definido.';
+
+    } else if (!periodo.fin) {
+
+      this.periodoTexto =
+        `Periodo del plan: desde el ${this.formatoFecha.format(
+          this.fechaLocal(periodo.inicio)
+        )}.`;
+
     } else {
+
       this.periodoTexto =
-        `Periodo del plan: del ${
-          this.formatoFecha.format(
-            this.fechaLocal(periodo.inicio)
-          )
-        } al ${
-          this.formatoFecha.format(
-            this.fechaLocal(periodo.fin)
-          )
+        `Periodo del plan: del ${this.formatoFecha.format(
+          this.fechaLocal(periodo.inicio)
+        )} al ${this.formatoFecha.format(
+          this.fechaLocal(periodo.fin)
+        )
         }.`;
     }
 
@@ -843,17 +1062,199 @@ export class SeguimientoComponent implements OnInit {
       domingo
     );
 
-    this.porcentajeSemana = programadas
-      ? `${Math.round(
-          completadas / programadas * 100
-        )}%`
-      : '—';
+    this.porcentajeSemana = '—';
 
-    this.resumenSemana = programadas
-      ? `${completadas} de ${programadas} sesiones programadas completadas.`
-      : 'Esta semana no tiene sesiones programadas para este plan.';
+    // ESTADOS DEL HISTORIAL
+
+    if (this.cargandoHistorial) {
+
+      this.resumenSemana =
+        'Consultando entrenamientos registrados…';
+
+    } else if (this.errorHistorial) {
+
+      this.resumenSemana = this.errorHistorial;
+
+    } else if (!this.historialDisponible) {
+
+      this.resumenSemana =
+        'El historial de entrenamientos no está disponible.';
+
+    } else if (
+      this.historialDesde &&
+      lunes < this.historialDesde
+    ) {
+
+      this.resumenSemana = this.historialLocal
+
+        ? 'El historial offline está limitado a los últimos 30 días.'
+
+        : 'Tu plan Free limita el historial a los últimos 30 días.';
+
+    } else if (diasProgramados.size === 0) {
+
+      this.resumenSemana =
+        'No hay sesiones programadas durante esta semana.';
+
+    } else if (lunes > fechaHoy) {
+
+      this.resumenSemana =
+        'Esta semana de entrenamiento todavía no comienza.';
+
+    } else {
+
+      // Evitar contar dos veces la misma sesión sugerida.
+
+      const diasCompletados = new Set<DiaSemana>();
+
+      for (const sesion of this.sesionesSemana) {
+
+        if (
+          sesion.estado === 'completada' &&
+          sesion.cuentaParaCumplimiento &&
+          sesion.dia &&
+          diasProgramados.has(sesion.dia.diaSemana) &&
+          (!periodo.inicio ||
+            sesion.fecha >= periodo.inicio) &&
+          (!periodo.fin ||
+            sesion.fecha <= periodo.fin)
+        ) {
+
+          diasCompletados.add(
+            sesion.dia.diaSemana
+          );
+        }
+      }
+
+      const programadas = diasProgramados.size;
+
+      const completadas = diasCompletados.size;
+
+      const porcentaje = Math.round(
+        (completadas / programadas) * 100
+      );
+
+      this.porcentajeSemana = `${porcentaje}%`;
+
+      this.resumenSemana =
+        `${completadas} de ${programadas} sesiones sugeridas completadas.`;
+    }
 
     this.vistaVisible = true;
+  }
+
+  // DETALLE DE ENTRENAMIENTOS
+
+  nombreDia(
+    dia: DiaSemana | null | undefined
+  ): string {
+
+    const nombres: Record<DiaSemana, string> = {
+
+      lunes: 'Lunes',
+      martes: 'Martes',
+      miercoles: 'Miércoles',
+      jueves: 'Jueves',
+      viernes: 'Viernes',
+      sabado: 'Sábado',
+      domingo: 'Domingo'
+    };
+
+    return dia
+
+      ? nombres[dia] ?? dia
+
+      : 'Sin día asignado';
+  }
+
+  abrirEntrenamiento(dia: DiaSeguimiento): void {
+
+    if (!dia.sesiones.length) {
+      return;
+    }
+
+    this.diaEntrenamiento = dia;
+
+    const dialogo =
+      this.dialogEntrenamiento.nativeElement;
+
+    if (!dialogo.open) {
+      dialogo.showModal();
+    }
+  }
+
+  cerrarEntrenamiento(): void {
+
+    const dialogo =
+      this.dialogEntrenamiento?.nativeElement;
+
+    if (dialogo?.open) {
+      dialogo.close();
+    }
+
+    this.diaEntrenamiento = null;
+  }
+
+  alCerrarEntrenamiento(): void {
+
+    this.diaEntrenamiento = null;
+  }
+
+  // Agrupar las series registradas por ejercicio.
+  agruparEjercicios(
+    sesion: SesionHistorialApi
+  ): EjercicioEntrenamiento[] {
+
+    const grupos = new Map<
+      string,
+      EjercicioEntrenamiento
+    >();
+
+    for (const registro of sesion.registros) {
+
+      const clave =
+        registro.rutinaEjercicioId !== null
+
+          ? `asignado:${registro.rutinaEjercicioId}`
+
+          : `ejercicio:${registro.ejercicio.id}`;
+
+      let grupo = grupos.get(clave);
+
+      if (!grupo) {
+
+        grupo = {
+          clave,
+          nombre: registro.ejercicio.nombre,
+          series: []
+        };
+
+        grupos.set(clave, grupo);
+      }
+
+      grupo.series.push(registro);
+    }
+
+    return [...grupos.values()].map(grupo => ({
+
+      ...grupo,
+
+      series: [...grupo.series].sort(
+        (a, b) => a.numeroSerie - b.numeroSerie
+      )
+
+    }));
+  }
+
+  get fechaEntrenamientoTexto(): string {
+
+    return this.diaEntrenamiento
+
+      ? this.formatoFecha.format(
+        this.diaEntrenamiento.fecha
+      )
+
+      : '';
   }
 
   // NAVEGACIÓN ENTRE SEMANAS
@@ -865,7 +1266,7 @@ export class SeguimientoComponent implements OnInit {
       -7
     );
 
-    this.mostrarSemana();
+    this.actualizarSemana();
   }
 
   semanaSiguiente(): void {
@@ -875,49 +1276,109 @@ export class SeguimientoComponent implements OnInit {
       7
     );
 
-    this.mostrarSemana();
+    this.actualizarSemana();
   }
 
   semanaActual(): void {
 
     this.inicioSemana = this.lunesDe(
-      new Date()
+      this.hoyLocal()
     );
 
-    this.mostrarSemana();
+    this.actualizarSemana();
   }
 
   // ACTUALIZACIÓN DE DATOS
 
+  @HostListener('window:online')
+  async alRecuperarConexion(): Promise<void> {
+
+    this.conectado = true;
+
+    await this.actualizarDatos();
+  }
+
+  @HostListener('window:offline')
+  alPerderConexion(): void {
+
+    this.conectado = false;
+
+    if (this.planSeleccionado) {
+
+      this.actualizarSemana();
+    }
+  }
+
+  private async actualizarDatos(): Promise<void> {
+
+    if (
+      this.destruido ||
+      this.actualizandoDatos ||
+      !navigator.onLine
+    ) {
+
+      return;
+    }
+
+    this.actualizandoDatos = true;
+
+    try {
+
+      await this.sincronizacionService.sincronizar();
+
+      if (this.destruido) return;
+
+      const clientesApi =
+        await this.clientesService.listar();
+
+      if (this.destruido) return;
+
+      this.clientes = clientesApi.map(cliente => ({
+
+        id: String(cliente.id),
+
+        nombre:
+          `${cliente.nombre} ${cliente.apellidos}`.trim()
+      }));
+
+      this.revisarVinculacion();
+
+      if (this.clienteSeleccionado) {
+
+        await this.cargarPlanes();
+      }
+
+    } catch (error) {
+
+      console.error(
+        'No se pudieron actualizar los datos de seguimiento:',
+        error
+      );
+
+    } finally {
+
+      this.actualizandoDatos = false;
+    }
+  }
+
   @HostListener('window:pageshow')
   alMostrarPagina(): void {
 
-    if (this.clienteSeleccionado) {
-      void this.cargarPlanes();
-    }
+    void this.actualizarDatos();
   }
 
   @HostListener('window:focus')
   alRecuperarFoco(): void {
 
-    this.revisarVinculacion();
-
-    if (this.clienteSeleccionado) {
-      void this.cargarPlanes();
-    }
+    void this.actualizarDatos();
   }
 
   @HostListener('document:visibilitychange')
   alCambiarVisibilidad(): void {
 
-    if (
-      document.visibilityState === 'visible'
-    ) {
-      this.revisarVinculacion();
+    if (document.visibilityState === 'visible') {
 
-      if (this.clienteSeleccionado) {
-        void this.cargarPlanes();
-      }
+      void this.actualizarDatos();
     }
   }
 
@@ -928,23 +1389,13 @@ export class SeguimientoComponent implements OnInit {
 
     if (
       evento.key === null ||
-      evento.key === this.claveDesvinculados
+      evento.key.startsWith('fitregister-planes-')
     ) {
-      this.revisarVinculacion();
-    }
 
-    const cliente = this.clienteSeleccionado;
+      if (this.clienteSeleccionado) {
 
-    if (!cliente) {
-      return;
-    }
-
-    if (
-      evento.key === null ||
-      evento.key === `fitregister-planes-${cliente.id}` ||
-      evento.key === this.claveCumplimiento
-    ) {
-      void this.cargarPlanes();
+        void this.cargarPlanes();
+      }
     }
   }
 }

@@ -1,5 +1,7 @@
+
 import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 import { SessionService } from '../core/session.service';
 
@@ -28,9 +30,10 @@ import { SessionService } from '../core/session.service';
                 id="nombre"
                 name="nombre"
                 [(ngModel)]="name"
+                autocomplete="name"
                 required
                 minlength="2"
-                maxlength="80"
+                maxlength="200"
               >
             </div>
 
@@ -41,6 +44,7 @@ import { SessionService } from '../core/session.service';
                 name="correo"
                 [(ngModel)]="email"
                 type="email"
+                autocomplete="email"
                 required
               >
             </div>
@@ -52,10 +56,12 @@ import { SessionService } from '../core/session.service';
                 name="pass1"
                 [(ngModel)]="password"
                 type="password"
+                autocomplete="new-password"
                 minlength="8"
+                maxlength="72"
                 required
               >
-              <small>Usa al menos 8 caracteres.</small>
+              <small>Usa entre 8 y 72 caracteres.</small>
             </div>
 
             <div class="campo">
@@ -65,6 +71,7 @@ import { SessionService } from '../core/session.service';
                 name="pass2"
                 [(ngModel)]="confirm"
                 type="password"
+                autocomplete="new-password"
                 required
               >
             </div>
@@ -72,12 +79,27 @@ import { SessionService } from '../core/session.service';
             <button
               class="boton-entrar"
               type="submit"
-              [disabled]="form.invalid"
+              [disabled]="form.invalid || loading"
+              [attr.aria-busy]="loading"
             >
-              Crear cuenta
-            </button>
 
-            <p role="status" class="error">
+              @if (loading) {
+
+                <span
+                  class="spinner-border spinner-border-sm me-2"
+                  aria-hidden="true"
+                ></span>
+
+                Creando cuenta...
+
+              } @else {
+
+                Crear cuenta
+
+              }
+
+            </button>
+            <p role="status" aria-live="polite" class="error">
               {{ message }}
             </p>
 
@@ -86,10 +108,6 @@ import { SessionService } from '../core/session.service';
           <p class="enlace-acceso">
             ¿Ya tienes cuenta?
             <a routerLink="/login">Iniciar sesión</a>
-          </p>
-
-          <p class="texto-secundario">
-            Registro de prueba. Usa datos ficticios.
           </p>
 
         </div>
@@ -108,22 +126,65 @@ export class RegisterComponent {
   email = '';
   password = '';
   confirm = '';
+  loading = false;
   message = '';
 
-  register(): void {
+  async register(): Promise<void> {
+    if (this.loading) {
+      return;
+    }
+
+    this.message = '';
+
     const name = this.name.trim().replace(/\s+/g, ' ');
 
-    if (name.length < 2) {
-      this.message = 'Escribe un nombre de al menos dos caracteres.';
+    if (name.split(' ').length < 2) {
+      this.message =
+        'Escribe tu nombre y al menos un apellido.';
       return;
     }
 
     if (this.password !== this.confirm) {
-      this.message = 'Las contraseñas deben coincidir.';
+      this.message =
+        'Las contraseñas deben coincidir.';
       return;
     }
 
-    this.session.register(name);
-    void this.router.navigateByUrl('/inicio');
+    this.loading = true;
+
+    try {
+      await this.session.register(
+        name,
+        this.email,
+        this.password
+      );
+
+      await this.router.navigateByUrl('/inicio');
+
+    } catch (error: unknown) {
+      if (error instanceof HttpErrorResponse) {
+
+        if (error.status === 0) {
+          this.message =
+            'No se pudo conectar con el servidor. Revisa que la API esté encendida.';
+        } else if (error.status === 409) {
+          this.message =
+            'Este correo electrónico ya está registrado.';
+        } else if (error.status === 400) {
+          this.message =
+            'Revisa los datos ingresados. El servidor rechazó el registro.';
+        } else {
+          this.message =
+            'No se pudo crear la cuenta. Inténtalo nuevamente.';
+        }
+
+      } else {
+        this.message =
+          'Ocurrió un error inesperado al crear la cuenta.';
+      }
+
+    } finally {
+      this.loading = false;
+    }
   }
 }

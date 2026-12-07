@@ -1,11 +1,12 @@
-import {
-  Component,
-  HostListener,
-  OnDestroy,
-  OnInit
-} from '@angular/core';
-
+import {Component,HostListener,OnDestroy,OnInit,inject} from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ClientesService } from '../clientes/services/clientes.service';
+import { PlanesService } from '../rutinas/services/planes.service';
+import { SincronizacionService } from '../core/sincronizacion.service';
+import { SessionService } from '../core/session.service';
+import {SeguimientoService} from '../seguimiento/services/seguimiento.service';
+import {SesionHistorialApi} from '../seguimiento/models/sesion-api.model';
+import { CargandoComponent } from '../shared/components/cargando/cargando.component';
 
 interface ClientePanel {
   id: string;
@@ -24,6 +25,7 @@ interface PlanPanel {
   fechaInicio?: string;
   fechaFin?: string;
   creadoEn?: string;
+  estado?: 'activa' | 'finalizada' | 'archivada';
 }
 
 interface Periodo {
@@ -39,11 +41,7 @@ interface Asignacion {
 
 interface Registro {
   clienteId: string;
-  planId: string;
-  fecha: string;
-  estado: 'completada' | 'no-entreno';
-  rutinaNombre?: string;
-  nombreRutina?: string;
+  sesion: SesionHistorialApi;
 }
 
 interface RegistroTabla {
@@ -70,19 +68,42 @@ interface PuntoGrafica {
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [RouterLink],
+  imports: [
+  RouterLink, CargandoComponent],
   templateUrl: './home.component.html',
   styleUrls: ['./home.component.css']
 })
 export class HomeComponent implements OnInit, OnDestroy {
 
-  // CLIENTES DE DEMOSTRACIÓN
+  // SERVICIOS
 
-  private readonly clientes: ClientePanel[] = [
-    { id: 'diego', nombre: 'Diego Ruiz' },
-    { id: 'ana', nombre: 'Ana Torres' },
-    { id: 'sofia', nombre: 'Sofía Vega' }
-  ];
+  private readonly clientesService =
+    inject(ClientesService);
+
+  private readonly planesService =
+    inject(PlanesService);
+
+  private readonly sincronizacionService =
+    inject(SincronizacionService);
+
+  private readonly seguimientoService =
+    inject(SeguimientoService);
+
+  private readonly sessionService =
+    inject(SessionService);
+
+  // ESTADO GENERAL
+
+  private clientes: ClientePanel[] = [];
+
+  cargandoInicio = false;
+  conectado = navigator.onLine;
+
+  historialDisponible = false;
+  historialLocal = false;
+
+  private destruido = false;
+  private actualizacionPendiente = false;
 
   private readonly dias = [
     'domingo',
@@ -124,148 +145,171 @@ export class HomeComponent implements OnInit, OnDestroy {
       month: 'short'
     });
 
-
   // INDICADORES
-
 
   totalClientes: number | string = '—';
   totalPlanes: number | string = '—';
 
   aviso = '';
 
-  nota =
-    'Información del prototipo guardada en este dispositivo.';
-
+  nota = 'Consultando información del entrenador.';
 
   // GRÁFICA SEMANAL
 
-
   rangoResumen = 'Esta semana';
 
-  valoresSemana: number[] = [
-    0, 0, 0, 0, 0, 0, 0
-  ];
+  valoresSemana: number[] = [];
 
   puntosGrafica: PuntoGrafica[] = [];
 
   lineaPuntos = '';
+  areaPath = '';
 
-  areaPath = 'M10 160 H610 V160 H10 Z';
-
-  descripcionGrafica = '';
+  descripcionGrafica =
+    'Información de entrenamientos no disponible.';
 
   detalleGrafica =
-    'Aún no hay entrenamientos completados esta semana.';
-
+    'Consultando entrenamientos registrados.';
 
   // ÚLTIMOS REGISTROS
 
-
   ultimosRegistros: RegistroTabla[] = [];
 
-
-  // PRÓXIMAS RUTINAS
-
+  // PRÓXIMAS SESIONES
 
   proximasRutinas: ProximaRutina[] = [];
 
+  proximasDisponibles = false;
 
   // CUMPLIMIENTO SEMANAL
 
-
   porcentaje = 0;
+
   mostrarPorcentaje = false;
 
-  completadas = 0;
-  noEntreno = 0;
-  sinConfirmar = 0;
+  completadas: number | string = '—';
+
+  sinConfirmar: number | string = '—';
+
+  totalProgramadas: number | string = '—';
 
   detalleCumplimiento =
-    'No hay sesiones programadas hasta hoy para esta semana.';
-
+    'Consultando cumplimiento semanal.';
 
   // TEMPORIZADOR
-
 
   private temporizador:
     ReturnType<typeof setInterval> | null = null;
 
-
   // INICIALIZACIÓN
 
-
   ngOnInit(): void {
-    this.actualizarInicio();
+
+    void this.actualizarInicio();
 
     this.temporizador = setInterval(() => {
+
       if (document.visibilityState === 'visible') {
-        this.actualizarInicio();
+
+        void this.actualizarInicio();
       }
+
     }, 60000);
   }
 
   ngOnDestroy(): void {
+
+    this.destruido = true;
+
     if (this.temporizador !== null) {
+
       clearInterval(this.temporizador);
+
       this.temporizador = null;
     }
   }
 
-  // =====================================
   // ACTUALIZACIONES AUTOMÁTICAS
-  // =====================================
+
+  @HostListener('window:online')
+  async alRecuperarConexion(): Promise<void> {
+
+    this.conectado = true;
+
+    try {
+
+      await this.sincronizacionService.sincronizar();
+
+    } catch (error) {
+
+      console.error(
+        'No se pudo completar la sincronización:',
+        error
+      );
+    }
+
+    if (!this.destruido) {
+
+      await this.actualizarInicio();
+    }
+  }
+
+  @HostListener('window:offline')
+  alPerderConexion(): void {
+
+    this.conectado = false;
+
+    this.nota =
+      'Estás sin conexión. Consultando información guardada.';
+
+    void this.actualizarInicio();
+  }
 
   @HostListener('window:pageshow')
   alMostrarPagina(): void {
-    this.actualizarInicio();
+
+    void this.actualizarInicio();
   }
 
   @HostListener('window:storage', ['$event'])
   alCambiarAlmacenamiento(
     evento: StorageEvent
   ): void {
+
     if (
       evento.key === null ||
-      evento.key.startsWith('fitregister-planes-') ||
-      [
-        'fitregister-clientes-desvinculados-demo',
-        'fitregister-cumplimiento-demo'
-      ].includes(evento.key)
+      evento.key.startsWith('fitregister-planes-')
     ) {
-      this.actualizarInicio();
+
+      void this.actualizarInicio();
     }
   }
 
   @HostListener('document:visibilitychange')
   alCambiarVisibilidad(): void {
+
     if (document.visibilityState === 'visible') {
-      this.actualizarInicio();
+
+      void this.actualizarInicio();
     }
   }
-
-
-  // LEER ALMACENAMIENTO LOCAL
-
-
-  private leerLista<T>(clave: string): T[] {
-    const datos: unknown = JSON.parse(
-      localStorage.getItem(clave) ?? '[]'
-    );
-
-    if (!Array.isArray(datos)) {
-      throw new Error(
-        `Revisa los datos guardados en ${clave}.`
-      );
-    }
-
-    return datos as T[];
-  }
-
 
   // UTILIDADES DE FECHA
 
+  private hoyLocal(): Date {
+
+    const fecha = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Hermosillo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(new Date());
+
+    return this.fechaLocal(fecha);
+  }
 
   private claveFecha(fecha: Date): string {
+
     const anio = fecha.getFullYear();
 
     const mes = String(
@@ -280,17 +324,22 @@ export class HomeComponent implements OnInit, OnDestroy {
   }
 
   private fechaLocal(clave: string): Date {
+
     const [anio, mes, dia] =
       clave.split('-').map(Number);
 
     return new Date(anio, mes - 1, dia, 12);
   }
 
-  private fechaValida(valor: unknown): valor is string {
+  private fechaValida(
+    valor: unknown
+  ): valor is string {
+
     if (
       typeof valor !== 'string' ||
       !/^\d{4}-\d{2}-\d{2}$/.test(valor)
     ) {
+
       return false;
     }
 
@@ -312,6 +361,7 @@ export class HomeComponent implements OnInit, OnDestroy {
     fecha: Date,
     cantidad: number
   ): Date {
+
     const resultado = new Date(fecha);
 
     resultado.setHours(12, 0, 0, 0);
@@ -324,44 +374,52 @@ export class HomeComponent implements OnInit, OnDestroy {
   }
 
   private lunesDe(fecha: Date): Date {
+
     return this.sumarDias(
       fecha,
       -((fecha.getDay() + 6) % 7)
     );
   }
 
-
   // PERIODO DE CADA PLAN
 
-
   private periodoDe(plan: PlanPanel): Periodo {
+
     if (plan.fechaInicio || plan.fechaFin) {
+
       if (
         !this.fechaValida(plan.fechaInicio) ||
-        !this.fechaValida(plan.fechaFin) ||
-        plan.fechaInicio > plan.fechaFin
+        (plan.fechaFin &&
+          !this.fechaValida(plan.fechaFin)) ||
+        (plan.fechaFin &&
+          plan.fechaInicio > plan.fechaFin)
       ) {
+
         throw new Error(
-          `Revisa las fechas del plan «${plan.nombre}» en Rutinas.`
+          `Revisa las fechas del plan «${plan.nombre}».`
         );
       }
 
       return {
         inicio: plan.fechaInicio,
-        fin: plan.fechaFin
+        fin: plan.fechaFin ?? ''
       };
     }
 
-    // Compatibilidad con planes antiguos.
     const creacion = plan.creadoEn
       ? new Date(plan.creadoEn)
       : null;
 
     return {
+
       inicio:
-        creacion && !Number.isNaN(creacion.getTime())
+        creacion &&
+          !Number.isNaN(creacion.getTime())
+
           ? this.claveFecha(creacion)
+
           : '',
+
       fin: ''
     };
   }
@@ -370,100 +428,102 @@ export class HomeComponent implements OnInit, OnDestroy {
     asignacion: Asignacion,
     clave: string
   ): boolean {
+
     return (
-      (
-        !asignacion.periodo.inicio ||
-        clave >= asignacion.periodo.inicio
-      ) &&
-      (
-        !asignacion.periodo.fin ||
-        clave <= asignacion.periodo.fin
-      )
+      (!asignacion.periodo.inicio ||
+        clave >= asignacion.periodo.inicio) &&
+
+      (!asignacion.periodo.fin ||
+        clave <= asignacion.periodo.fin)
     );
   }
 
+  // IDENTIFICADORES
 
-  // IDENTIFICAR REGISTROS
-
-
-  private claveRegistro(
+  private claveSesion(
     clienteId: string,
     planId: string,
-    fecha: string
+    lunes: string,
+    dia: string
   ): string {
+
     return JSON.stringify([
       clienteId,
       planId,
-      fecha
+      lunes,
+      dia
     ]);
   }
 
-  // LEER REGISTROS DE CUMPLIMIENTO
+  // SESIONES COMPLETADAS SIN DUPLICADOS
 
-  private obtenerRegistros(
-    vinculados: ClientePanel[],
-    hoy: Date
-  ): Map<string, Registro> {
+  private obtenerSesionesCompletadas(
+    registros: Registro[]
+  ): Set<string> {
 
-    const ids = new Set(
-      vinculados.map(cliente => cliente.id)
-    );
+    const completadas = new Set<string>();
 
-    const mapa = new Map<string, Registro>();
+    for (const registro of registros) {
 
-    const fechaHoy = this.claveFecha(hoy);
+      const sesion = registro.sesion;
 
-    const datos = this.leerLista<Registro>(
-      'fitregister-cumplimiento-demo'
-    );
-
-    for (const registro of datos) {
       if (
-        !registro ||
-        !ids.has(registro.clienteId) ||
-        typeof registro.planId !== 'string' ||
-        !this.fechaValida(registro.fecha) ||
-        registro.fecha > fechaHoy ||
-        !['completada', 'no-entreno'].includes(
-          registro.estado
-        )
+        sesion.estado !== 'completada' ||
+        !sesion.cuentaParaCumplimiento ||
+        !sesion.dia
       ) {
+
         continue;
       }
 
-      const clave = this.claveRegistro(
-        registro.clienteId,
-        registro.planId,
-        registro.fecha
+      const lunes = this.claveFecha(
+        this.lunesDe(
+          this.fechaLocal(sesion.fecha)
+        )
       );
 
-      // El último registro guardado prevalece.
-      mapa.delete(clave);
-      mapa.set(clave, registro);
+      completadas.add(
+        this.claveSesion(
+          registro.clienteId,
+          `api:${sesion.rutina.id}`,
+          lunes,
+          sesion.dia.diaSemana
+        )
+      );
     }
 
-    return mapa;
+    return completadas;
   }
 
-  // PRÓXIMAS RUTINAS
+  // PRÓXIMAS SESIONES SUGERIDAS
 
   private obtenerProximas(
     asignaciones: Asignacion[],
-    registros: Map<string, Registro>,
+    registros: Registro[],
     hoy: Date
   ): ProximaRutina[] {
 
     const sesiones: ProximaRutina[] = [];
 
+    const completadas =
+      this.obtenerSesionesCompletadas(registros);
+
     for (let avance = 0; avance < 7; avance++) {
+
       const fecha = this.sumarDias(hoy, avance);
 
       const clave = this.claveFecha(fecha);
 
       const dia = this.dias[fecha.getDay()];
 
+      const lunes = this.claveFecha(
+        this.lunesDe(fecha)
+      );
+
       for (const asignacion of asignaciones) {
+
         if (!this.vigente(asignacion, clave)) {
+
           continue;
         }
 
@@ -471,28 +531,36 @@ export class HomeComponent implements OnInit, OnDestroy {
           item => item.dia === dia
         );
 
-        if (
-          !rutina ||
-          registros.has(
-            this.claveRegistro(
-              asignacion.cliente.id,
-              asignacion.plan.id,
-              clave
-            )
-          )
-        ) {
+        if (!rutina) {
+
+          continue;
+        }
+
+        const identificador = this.claveSesion(
+          asignacion.cliente.id,
+          asignacion.plan.id,
+          lunes,
+          dia
+        );
+
+        // No mostrar una sesión que ya se completó,
+        // aunque se haya realizado otro día de la semana.
+
+        if (completadas.has(identificador)) {
+
           continue;
         }
 
         sesiones.push({
-          id: this.claveRegistro(
-            asignacion.cliente.id,
-            asignacion.plan.id,
-            clave
-          ),
+
+          id: identificador,
+
           cliente: asignacion.cliente.nombre,
+
           rutina: rutina.nombre,
+
           plan: asignacion.plan.nombre,
+
           fecha: this.formatoCorto.format(fecha)
         });
       }
@@ -501,56 +569,54 @@ export class HomeComponent implements OnInit, OnDestroy {
     return sesiones.slice(0, 5);
   }
 
-  // ÚLTIMOS REGISTROS
+  // ÚLTIMOS ENTRENAMIENTOS
 
   private obtenerUltimos(
-    vinculados: ClientePanel[],
-    asignaciones: Asignacion[],
-    registros: Map<string, Registro>
+    clientes: ClientePanel[],
+    registros: Registro[]
   ): RegistroTabla[] {
 
-    const ultimos = [...registros.values()]
-      .reverse()
-      .sort(
-        (a, b) => b.fecha.localeCompare(a.fecha)
+    const ultimos = [...registros]
+
+      .filter(
+        registro =>
+          registro.sesion.estado === 'completada'
       )
+
+      .sort((a, b) =>
+
+        b.sesion.fecha.localeCompare(
+          a.sesion.fecha
+        ) ||
+
+        b.sesion.id - a.sesion.id
+      )
+
       .slice(0, 5);
 
     return ultimos.map(registro => {
-      const cliente = vinculados.find(
+
+      const sesion = registro.sesion;
+
+      const cliente = clientes.find(
         item => item.id === registro.clienteId
       );
 
-      const asignacion = asignaciones.find(
-        item =>
-          item.cliente.id === registro.clienteId &&
-          item.plan.id === registro.planId
-      );
-
-      const fecha = this.fechaLocal(registro.fecha);
-
-      const rutina = asignacion?.plan.dias.find(
-        item =>
-          item.dia === this.dias[fecha.getDay()]
-      );
-
-      const nombre =
-        registro.rutinaNombre ||
-        registro.nombreRutina ||
-        rutina?.nombre ||
-        asignacion?.plan.nombre ||
-        'Rutina registrada';
-
       return {
-        id: this.claveRegistro(
-          registro.clienteId,
-          registro.planId,
-          registro.fecha
-        ),
+
+        id: String(sesion.id),
+
         cliente: cliente?.nombre ?? 'Cliente',
-        rutina: nombre,
-        fecha: this.formatoFecha.format(fecha),
-        estado: registro.estado
+
+        rutina:
+          sesion.dia?.nombre ??
+          sesion.rutina.nombre,
+
+        fecha: this.formatoFecha.format(
+          this.fechaLocal(sesion.fecha)
+        ),
+
+        estado: 'completada'
       };
     });
   }
@@ -558,23 +624,29 @@ export class HomeComponent implements OnInit, OnDestroy {
   // GRÁFICA SEMANAL
 
   private actualizarGrafica(
-    registros: Map<string, Registro>,
+    registros: Registro[],
     hoy: Date
   ): void {
 
     const lunes = this.lunesDe(hoy);
 
+    const domingo = this.sumarDias(lunes, 6);
+
+    const fechaHoy = this.claveFecha(hoy);
+
     this.valoresSemana = Array.from(
       { length: 7 },
       (_, indice) => {
+
         const clave = this.claveFecha(
           this.sumarDias(lunes, indice)
         );
 
-        return [...registros.values()].filter(
+        return registros.filter(
           registro =>
-            registro.fecha === clave &&
-            registro.estado === 'completada'
+            registro.sesion.fecha === clave &&
+            clave <= fechaHoy &&
+            registro.sesion.estado === 'completada'
         ).length;
       }
     );
@@ -584,51 +656,81 @@ export class HomeComponent implements OnInit, OnDestroy {
       ...this.valoresSemana
     );
 
-    this.puntosGrafica = this.valoresSemana.map(
-      (cantidad, indice) => ({
+    // Dibujar únicamente hasta el día actual.
+    // Los días futuros todavía no tienen registros.
+
+    const indiceHoy = (hoy.getDay() + 6) % 7;
+
+    this.puntosGrafica = this.valoresSemana
+
+      .slice(0, indiceHoy + 1)
+
+      .map((cantidad, indice) => ({
+
         x: 10 + indice * 100,
+
         y: 160 - cantidad / maximo * 140
-      })
-    );
+
+      }));
 
     this.lineaPuntos = this.puntosGrafica
+
       .map(punto => `${punto.x},${punto.y}`)
+
       .join(' ');
 
-    this.areaPath =
-      'M' +
+    const ultimoPunto =
+      this.puntosGrafica.at(-1);
+
+    this.areaPath = ultimoPunto
+
+      ? 'M' +
+
       this.puntosGrafica
         .map(punto => `${punto.x} ${punto.y}`)
         .join(' L') +
-      ' V160 H10 Z';
+
+      ` L${ultimoPunto.x} 160 H10 Z`
+
+      : '';
 
     this.descripcionGrafica =
+
       'Entrenamientos completados. ' +
+
       this.valoresSemana
+
+        .slice(0, indiceHoy + 1)
+
         .map(
           (valor, indice) =>
             `${this.nombresDias[indice]}: ${valor}`
         )
+
         .join('. ') +
+
       '.';
 
-    const domingo = this.sumarDias(lunes, 6);
-
     this.rangoResumen =
+
       `${this.formatoLargo.format(lunes)} – ` +
+
       this.formatoLargo.format(domingo);
 
     const total = this.valoresSemana.reduce(
-      (suma, valor) => suma + valor,
+      (suma, cantidad) => suma + cantidad,
       0
     );
 
     this.detalleGrafica = total
-      ? `${total} ${
-          total === 1
-            ? 'entrenamiento completado'
-            : 'entrenamientos completados'
-        } esta semana.`
+
+      ? `${total} ${total === 1
+
+        ? 'entrenamiento completado'
+
+        : 'entrenamientos completados'
+      } esta semana.`
+
       : 'Aún no hay entrenamientos completados esta semana.';
   }
 
@@ -636,211 +738,534 @@ export class HomeComponent implements OnInit, OnDestroy {
 
   private actualizarCumplimiento(
     asignaciones: Asignacion[],
-    registros: Map<string, Registro>,
+    registros: Registro[],
     hoy: Date
   ): void {
 
     const lunes = this.lunesDe(hoy);
 
+    const claveLunes = this.claveFecha(lunes);
+
     const fechaHoy = this.claveFecha(hoy);
 
-    let programadas = 0;
-    let completadas = 0;
-    let noEntreno = 0;
+    const programadas = new Set<string>();
+
+    const completadas = new Set<string>();
+
+    // Considerar todos los días sugeridos de la semana,
+    // incluidos los días futuros, porque son flexibles.
 
     for (let indice = 0; indice < 7; indice++) {
-      const fecha = this.sumarDias(lunes, indice);
+
+      const fecha = this.sumarDias(
+        lunes,
+        indice
+      );
 
       const clave = this.claveFecha(fecha);
 
-      // No contamos días futuros.
-      if (clave > fechaHoy) {
-        continue;
-      }
+      const dia = this.dias[fecha.getDay()];
 
       for (const asignacion of asignaciones) {
+
         if (!this.vigente(asignacion, clave)) {
+
           continue;
         }
 
         const tieneRutina =
           asignacion.plan.dias.some(
-            item =>
-              item.dia === this.dias[fecha.getDay()]
+            item => item.dia === dia
           );
 
         if (!tieneRutina) {
+
           continue;
         }
 
-        programadas++;
-
-        const registro = registros.get(
-          this.claveRegistro(
+        programadas.add(
+          this.claveSesion(
             asignacion.cliente.id,
             asignacion.plan.id,
-            clave
+            claveLunes,
+            dia
           )
         );
-
-        if (registro?.estado === 'completada') {
-          completadas++;
-        }
-
-        if (registro?.estado === 'no-entreno') {
-          noEntreno++;
-        }
       }
     }
 
-    this.porcentaje = programadas
-      ? Math.round(
-          completadas / programadas * 100
-        )
-      : 0;
+    // Contabilizar únicamente sesiones válidas,
+    // sin sumar dos veces el mismo día sugerido.
 
-    this.mostrarPorcentaje = programadas > 0;
+    for (const registro of registros) {
 
-    this.completadas = completadas;
-    this.noEntreno = noEntreno;
+      const sesion = registro.sesion;
+
+      if (
+        sesion.estado !== 'completada' ||
+        !sesion.cuentaParaCumplimiento ||
+        !sesion.dia ||
+        sesion.fecha < claveLunes ||
+        sesion.fecha > fechaHoy
+      ) {
+
+        continue;
+      }
+
+      const asignacion = asignaciones.find(
+        item =>
+          item.cliente.id === registro.clienteId &&
+          item.plan.id === `api:${sesion.rutina.id}`
+      );
+
+      if (
+        !asignacion ||
+        !this.vigente(asignacion, sesion.fecha)
+      ) {
+
+        continue;
+      }
+
+      const identificador = this.claveSesion(
+        registro.clienteId,
+        asignacion.plan.id,
+        claveLunes,
+        sesion.dia.diaSemana
+      );
+
+      if (programadas.has(identificador)) {
+
+        completadas.add(identificador);
+      }
+    }
+
+    const total = programadas.size;
+
+    this.totalProgramadas = total;
+
+    this.completadas = completadas.size;
 
     this.sinConfirmar =
-      programadas - completadas - noEntreno;
+      total - completadas.size;
 
-    this.detalleCumplimiento = programadas
-      ? 'Sesiones de esta semana programadas hasta hoy. No incluye días futuros ni descansos.'
-      : 'No hay sesiones programadas hasta hoy para esta semana.';
+    this.porcentaje = total
+
+      ? Math.round(
+        completadas.size / total * 100
+      )
+
+      : 0;
+
+    this.mostrarPorcentaje = total > 0;
+
+    this.detalleCumplimiento = total
+
+      ? 'Cumplimiento de las sesiones sugeridas durante la semana. Las sesiones repetidas no aumentan el porcentaje.'
+
+      : 'No hay sesiones programadas durante esta semana.';
+  }
+
+  // LIMPIAR ESTADÍSTICAS NO DISPONIBLES
+
+  private limpiarEstadisticas(): void {
+
+    this.historialDisponible = false;
+
+    this.historialLocal = false;
+
+    this.ultimosRegistros = [];
+
+    this.valoresSemana = [];
+
+    this.puntosGrafica = [];
+
+    this.lineaPuntos = '';
+
+    this.areaPath = '';
+
+    this.descripcionGrafica =
+      'Información de entrenamientos no disponible.';
+
+    this.detalleGrafica =
+      'No hay información de entrenamientos disponible.';
+
+    this.porcentaje = 0;
+
+    this.mostrarPorcentaje = false;
+
+    this.completadas = '—';
+
+    this.sinConfirmar = '—';
+
+    this.totalProgramadas = '—';
+
+    this.detalleCumplimiento =
+      'No se pudo consultar el cumplimiento semanal.';
   }
 
   // ACTUALIZAR TODO EL PANEL
 
+  async actualizarInicio(): Promise<void> {
 
-  actualizarInicio(): void {
+    if (this.destruido) {
+
+      return;
+    }
+
+    if (this.cargandoInicio) {
+
+      this.actualizacionPendiente = true;
+
+      return;
+    }
+
+    this.cargandoInicio = true;
 
     this.aviso = '';
 
+    this.conectado = navigator.onLine;
+
+    const entrenadorId =
+      this.sessionService.getEntrenadorId();
+
+    const token =
+      this.sessionService.getToken();
+
+    const verificarSesion = () => {
+
+      if (
+        this.destruido ||
+        this.sessionService.getEntrenadorId() !== entrenadorId ||
+        this.sessionService.getToken() !== token
+      ) {
+
+        throw new Error(
+          'La sesión del entrenador cambió.'
+        );
+      }
+    };
+
     try {
-      const desvinculados = new Set(
-        this.leerLista<string>(
-          'fitregister-clientes-desvinculados-demo'
-        )
-      );
 
-      const vinculados = this.clientes.filter(
-        cliente => !desvinculados.has(cliente.id)
-      );
+      if (entrenadorId === null || !token) {
 
-      const asignaciones: Asignacion[] =
-        vinculados.flatMap(cliente => {
+        throw new Error(
+          'No hay una sesión válida del entrenador.'
+        );
+      }
 
-          const planes = this.leerLista<PlanPanel>(
-            `fitregister-planes-${cliente.id}`
-          );
+      // CLIENTES REALES
 
-          return planes.map(plan => {
-            if (
-              !plan ||
-              typeof plan.id !== 'string' ||
-              typeof plan.nombre !== 'string' ||
-              !Array.isArray(plan.dias) ||
-              plan.dias.some(dia =>
-                !dia ||
-                !this.dias.includes(dia.dia) ||
-                typeof dia.nombre !== 'string'
-              )
-            ) {
-              throw new Error(
-                `Revisa los planes guardados de ${cliente.nombre}.`
+      const clientesApi =
+        await this.clientesService.listar();
+
+      verificarSesion();
+
+      this.clientes = clientesApi.map(cliente => ({
+
+        id: String(cliente.id),
+
+        nombre:
+          `${cliente.nombre} ${cliente.apellidos}`.trim()
+
+      }));
+
+      const hoy = this.hoyLocal();
+
+      const lunes = this.lunesDe(hoy);
+
+      const domingo = this.sumarDias(lunes, 6);
+
+      const desde = this.claveFecha(lunes);
+
+      const hasta = this.claveFecha(domingo);
+
+      const fechaHoy = this.claveFecha(hoy);
+
+      const asignaciones: Asignacion[] = [];
+
+      const registros: Registro[] = [];
+
+      const idsSesiones = new Set<number>();
+
+      let planesIncompletos = false;
+
+      let historialIncompleto = false;
+
+      let usandoCache = false;
+
+      // CONSULTAR LOS DATOS DE CADA CLIENTE
+
+      for (const cliente of this.clientes) {
+
+        verificarSesion();
+
+        // RUTINAS CONFIRMADAS
+
+        try {
+
+          if (navigator.onLine) {
+
+            try {
+
+              await this.planesService
+                .consultarRutinasRemotas(cliente.id);
+
+            } catch (error) {
+
+              planesIncompletos = true;
+
+              console.error(
+                'No se pudieron actualizar las rutinas:',
+                error
               );
             }
+          }
 
-            return {
+          verificarSesion();
+
+          const planes = await this.planesService
+            .listarConfirmados(cliente.id);
+
+          verificarSesion();
+
+          for (const plan of planes) {
+
+            if (
+              !/^api:[1-9]\d*$/.test(plan.id) ||
+              plan.estado === 'archivada'
+            ) {
+
+              continue;
+            }
+
+            asignaciones.push({
+
               cliente,
+
               plan,
+
               periodo: this.periodoDe(plan)
-            };
-          });
-        });
 
-      const hoy = new Date();
+            });
+          }
 
-      const registros = this.obtenerRegistros(
-        vinculados,
-        hoy
-      );
+        } catch (error) {
 
-      // INDICADORES
+          verificarSesion();
 
-      this.totalClientes = vinculados.length;
+          planesIncompletos = true;
 
-      // Incluye los planes finalizados.
+          console.error(
+            'No se pudieron consultar los planes:',
+            error
+          );
+        }
+
+        // HISTORIAL DE ENTRENAMIENTOS
+
+        try {
+
+          const respuesta =
+            await this.seguimientoService.consultarHistorial(
+              Number(cliente.id),
+              desde,
+              hasta
+            );
+
+          verificarSesion();
+
+          if (respuesta.desdeCache) {
+
+            usandoCache = true;
+          }
+
+          // Evitar calcular porcentajes con una semana
+          // cuyo historial esté parcialmente restringido.
+
+          if (
+            respuesta.historialDesde &&
+            desde < respuesta.historialDesde
+          ) {
+
+            historialIncompleto = true;
+          }
+
+          for (const sesion of respuesta.sesiones) {
+
+            if (
+              idsSesiones.has(sesion.id) ||
+              sesion.fecha < desde ||
+              sesion.fecha > fechaHoy
+            ) {
+
+              continue;
+            }
+
+            idsSesiones.add(sesion.id);
+
+            registros.push({
+
+              clienteId: cliente.id,
+
+              sesion
+
+            });
+          }
+
+        } catch (error) {
+
+          verificarSesion();
+
+          historialIncompleto = true;
+
+          console.error(
+            'No se pudo consultar el historial:',
+            error
+          );
+        }
+      }
+
+      verificarSesion();
+
+      // INDICADORES PRINCIPALES
+
+      this.totalClientes = this.clientes.length;
+
       this.totalPlanes = asignaciones.length;
 
-      // PRÓXIMAS RUTINAS
+      // MOSTRAR SOLAMENTE PLANES ACTIVOS EN PRÓXIMAS SESIONES
+
+      const asignacionesActivas =
+        asignaciones.filter(
+          asignacion =>
+            asignacion.plan.estado === 'activa'
+        );
+
+      this.proximasDisponibles =
+        !planesIncompletos &&
+        !historialIncompleto;
 
       this.proximasRutinas = this.obtenerProximas(
-        asignaciones,
+        asignacionesActivas,
         registros,
         hoy
       );
 
-      // ÚLTIMOS REGISTROS
+      // ESTADÍSTICAS
 
-      this.ultimosRegistros = this.obtenerUltimos(
-        vinculados,
-        asignaciones,
-        registros
-      );
+      if (historialIncompleto) {
 
-      // GRÁFICA
+        this.limpiarEstadisticas();
 
-      this.actualizarGrafica(registros, hoy);
+        this.detalleGrafica =
+          'No se pudo consultar el historial completo de todos los clientes.';
 
-      // CUMPLIMIENTO
+      } else {
 
-      this.actualizarCumplimiento(
-        asignaciones,
-        registros,
-        hoy
-      );
+        this.historialDisponible = true;
 
-      this.nota =
-        'Información del prototipo guardada en este dispositivo. Los planes sin fechas conservan su programación desde la creación.';
+        this.historialLocal = usandoCache;
+
+        this.ultimosRegistros =
+          this.obtenerUltimos(
+            this.clientes,
+            registros
+          );
+
+        this.actualizarGrafica(
+          registros,
+          hoy
+        );
+
+        if (planesIncompletos) {
+
+          this.mostrarPorcentaje = false;
+
+          this.porcentaje = 0;
+
+          this.completadas = '—';
+
+          this.sinConfirmar = '—';
+
+          this.totalProgramadas = '—';
+
+          this.detalleCumplimiento =
+            'No se pudo comprobar la programación completa.';
+
+        } else {
+
+          this.actualizarCumplimiento(
+            asignaciones,
+            registros,
+            hoy
+          );
+        }
+      }
+
+      // ESTADO DE LA INFORMACIÓN
+
+      if (
+        planesIncompletos ||
+        historialIncompleto
+      ) {
+
+        this.nota =
+          'Se muestra la información disponible. Algunos datos no pudieron actualizarse.';
+
+      } else if (
+        usandoCache ||
+        !navigator.onLine
+      ) {
+
+        this.nota =
+          'Mostrando información guardada en este dispositivo. Puede no estar actualizada.';
+
+      } else {
+
+        this.nota =
+          'Información de clientes, rutinas y entrenamientos disponibles.';
+      }
 
     } catch (error) {
-      console.error(
-        'No se pudo actualizar el panel:',
-        error
-      );
 
-      this.totalClientes = '—';
-      this.totalPlanes = '—';
+      if (!this.destruido) {
 
-      this.ultimosRegistros = [];
-      this.proximasRutinas = [];
+        console.error(
+          'No se pudo actualizar Inicio:',
+          error
+        );
 
-      this.actualizarGrafica(
-        new Map<string, Registro>(),
-        new Date()
-      );
+        this.totalClientes = '—';
 
-      this.detalleGrafica =
-        'Información no disponible.';
+        this.totalPlanes = '—';
 
-      this.porcentaje = 0;
-      this.mostrarPorcentaje = false;
+        this.proximasRutinas = [];
 
-      this.completadas = 0;
-      this.noEntreno = 0;
-      this.sinConfirmar = 0;
+        this.proximasDisponibles = false;
 
-      this.detalleCumplimiento =
-        'Información no disponible.';
+        this.limpiarEstadisticas();
 
-      this.aviso =
-        error instanceof Error
-          ? error.message
-          : 'No se pudieron consultar los datos locales.';
+        this.aviso =
+          'No se pudo actualizar la información de inicio.';
+
+        this.nota =
+          'Información temporalmente no disponible.';
+      }
+
+    } finally {
+
+      this.cargandoInicio = false;
+
+      if (
+        this.actualizacionPendiente &&
+        !this.destruido
+      ) {
+
+        this.actualizacionPendiente = false;
+
+        void this.actualizarInicio();
+      }
     }
   }
 }

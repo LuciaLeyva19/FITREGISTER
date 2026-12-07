@@ -21,6 +21,9 @@ export interface ClientePlan {
 /* Ejercicio del catálogo */
 export interface EjercicioCatalogo {
   id: string;
+  idRemoto?: number;
+  propietarioId?: number;
+
   nombre: string;
   grupoMuscular: string;
   imagen: string;
@@ -33,6 +36,9 @@ export interface EjercicioCatalogo {
   sincronizado?: boolean;
 
   imagenBlob?: Blob;
+  imagenUrl?: string;
+  imagenPublicId?: string;
+
   orden?: number;
   creadoEn?: string;
   actualizadoEn?: string;
@@ -60,6 +66,8 @@ export interface PlanSemanal {
   fechaInicio: string;
   fechaFin: string;
   dias: RutinaDia[];
+
+  estado?: 'activa' | 'finalizada' | 'archivada';
 
   creadoEn?: string;
   actualizadoEn?: string;
@@ -111,11 +119,11 @@ export const DIAS_SEMANA: {
   nombre: string;
   corto: string;
 }[] = [
-  { id: 'lunes', nombre: 'Lunes', corto: 'Lun' },
-  { id: 'martes', nombre: 'Martes', corto: 'Mar' },
-  { id: 'miercoles', nombre: 'Miércoles', corto: 'Mié' },
-  { id: 'jueves', nombre: 'Jueves', corto: 'Jue' },
-  { id: 'viernes', nombre: 'Viernes', corto: 'Vie' },
-  { id: 'sabado', nombre: 'Sábado', corto: 'Sáb' },
-  { id: 'domingo', nombre: 'Domingo', corto: 'Dom' }
-];
+    { id: 'lunes', nombre: 'Lunes', corto: 'Lun' },
+    { id: 'martes', nombre: 'Martes', corto: 'Mar' },
+    { id: 'miercoles', nombre: 'Miércoles', corto: 'Mié' },
+    { id: 'jueves', nombre: 'Jueves', corto: 'Jue' },
+    { id: 'viernes', nombre: 'Viernes', corto: 'Vie' },
+    { id: 'sabado', nombre: 'Sábado', corto: 'Sáb' },
+    { id: 'domingo', nombre: 'Domingo', corto: 'Dom' }
+  ];

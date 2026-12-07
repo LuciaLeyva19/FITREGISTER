@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 import { SessionService } from '../core/session.service';
 
@@ -59,14 +60,32 @@ import { SessionService } from '../core/session.service';
             <button
               class="boton-entrar"
               type="submit"
-              [disabled]="form.invalid"
+              [disabled]="form.invalid || loading"
+              [attr.aria-busy]="loading"
             >
-              Iniciar sesión
+
+              @if (loading) {
+
+                <span
+                  class="spinner-border spinner-border-sm me-2"
+                  aria-hidden="true"
+                ></span>
+
+                Iniciando sesión...
+
+              } @else {
+
+                Iniciar sesión
+
+              }
+
             </button>
 
-            <p role="status" class="error">
-              {{ message }}
-            </p>
+           @if (message) {
+          <p role="status" aria-live="polite" class="error">
+            {{ message }}
+          </p>
+        }
 
           </form>
 
@@ -74,12 +93,6 @@ import { SessionService } from '../core/session.service';
             ¿Aún no tienes cuenta?
             <a routerLink="/registro">Crear cuenta</a>
           </p>
-
-          <div class="cuenta-prueba">
-            <strong>Cuenta de prueba</strong>
-            <p>Correo: <code>demo@fitregister.test</code></p>
-            <p>Contraseña: <code>FitDemo2026</code></p>
-          </div>
 
         </div>
       </section>
@@ -96,13 +109,52 @@ export class LoginComponent {
   email = '';
   password = '';
   show = false;
+  loading = false;
   message = '';
 
-  login(): void {
-    if (this.session.login(this.email, this.password)) {
-      void this.router.navigateByUrl('/inicio');
-    } else {
-      this.message = 'Revisa el correo y la contraseña de la cuenta de prueba.';
+  async login(): Promise<void> {
+    if (this.loading) {
+      return;
+    }
+
+    this.message = '';
+    this.loading = true;
+
+    try {
+      await this.session.login(
+        this.email,
+        this.password
+      );
+
+      await this.router.navigateByUrl('/inicio');
+
+    } catch (error: unknown) {
+      if (error instanceof HttpErrorResponse) {
+
+        if (error.status === 0) {
+          this.message =
+            'No se pudo conectar con el servidor. Revisa que la API esté encendida.';
+        } else if (error.status === 401) {
+          this.message =
+            'Correo o contraseña incorrectos.';
+        } else if (error.status === 403) {
+          this.message =
+            'Esta cuenta no tiene permiso para ingresar.';
+        } else {
+          this.message =
+            'Ocurrió un error al iniciar sesión. Inténtalo nuevamente.';
+        }
+
+      } else if (error instanceof Error) {
+        this.message = error.message;
+
+      } else {
+        this.message =
+          'No se pudo iniciar sesión.';
+      }
+
+    } finally {
+      this.loading = false;
     }
   }
 }

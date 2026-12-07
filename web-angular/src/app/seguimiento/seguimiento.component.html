@@ -1,26 +1,34 @@
-
-<!--FITREGISTER - SEGUIMIENTO -->
+<!-- FITREGISTER - SEGUIMIENTO -->
 
 <main class="contenido pantalla-seguimiento">
 
   <!-- ENCABEZADO DEL MÓDULO -->
   <header class="cabecera-seguimiento">
+
     <h1>Seguimiento</h1>
 
     <p class="texto-secundario">
       Consulta el cumplimiento semanal de tus clientes.
     </p>
+
   </header>
 
   <!-- CALENDARIO DE CUMPLIMIENTO -->
-  <section
-    class="tarjeta calendario-seguimiento"
-    aria-labelledby="titulo-calendario"
-  >
+  <section class="tarjeta calendario-seguimiento" aria-labelledby="titulo-calendario">
 
     <h2 id="titulo-calendario">
       Calendario de cumplimiento
     </h2>
+
+    <!-- ESTADO DE CONEXIÓN -->
+    @if (!conectado) {
+
+    <p class="texto-secundario nota-seguimiento" role="status">
+      Estás sin conexión. Puedes consultar la información
+      guardada anteriormente en este dispositivo.
+    </p>
+
+    }
 
     <!-- FILTROS -->
     <div class="filtros-seguimiento">
@@ -32,40 +40,38 @@
           Buscar cliente
         </label>
 
-        <input
-          id="buscar-cliente"
-          name="buscarClienteSeguimiento"
-          type="search"
-          placeholder="Escribe un nombre o apellido"
-          autocomplete="off"
-          aria-controls="resultados-clientes"
-          [attr.aria-expanded]="resultadosVisibles"
-          [(ngModel)]="busquedaCliente"
-          (ngModelChange)="cambiarBusquedaCliente()"
-          (focus)="mostrarResultados()"
-          (keydown)="manejarTeclaBuscador($event)"
-        />
+        <input id="buscar-cliente" name="buscarClienteSeguimiento" type="search"
+          placeholder="Escribe un nombre o apellido" autocomplete="off" aria-controls="resultados-clientes"
+          [attr.aria-expanded]="resultadosVisibles" [disabled]="cargandoClientes" [(ngModel)]="busquedaCliente"
+          (ngModelChange)="cambiarBusquedaCliente()" (focus)="mostrarResultados()"
+          (keydown)="manejarTeclaBuscador($event)" />
 
+        @if (cargandoClientes) {
+        <app-cargando mensaje="Consultando clientes..." [compacto]="true" />
+        }
         @if (resultadosVisibles && busquedaCliente.trim()) {
-          <ul
-            id="resultados-clientes"
-            class="resultados-clientes"
-          >
-            @for (cliente of resultadosClientes; track cliente.id) {
-              <li>
-                <button
-                  type="button"
-                  (click)="seleccionarCliente(cliente)"
-                >
-                  {{ cliente.nombre }}
-                </button>
-              </li>
-            } @empty {
-              <li class="texto-secundario small p-2">
-                {{ mensajeResultados }}
-              </li>
-            }
-          </ul>
+        <ul id="resultados-clientes" class="resultados-clientes">
+
+          @for (cliente of resultadosClientes; track cliente.id) {
+
+          <li>
+
+            <button type="button" (click)="seleccionarCliente(cliente)">
+              {{ cliente.nombre }}
+            </button>
+
+          </li>
+
+          } @empty {
+
+          <li class="texto-secundario small p-2">
+            {{ mensajeResultados }}
+          </li>
+
+          }
+
+        </ul>
+
         }
 
       </div>
@@ -77,32 +83,38 @@
           Plan semanal
         </label>
 
-        <select
-          id="plan-seguimiento"
-          name="planSeguimiento"
-          [disabled]="!clienteSeleccionado || cargandoPlanes || planes.length === 0"
-          [(ngModel)]="planIdSeleccionado"
-          (ngModelChange)="cambiarPlan()"
-        >
+        <select id="plan-seguimiento" name="planSeguimiento" [disabled]="
+            !clienteSeleccionado ||
+            cargandoPlanes ||
+            planes.length === 0
+          " [(ngModel)]="planIdSeleccionado" (ngModelChange)="cambiarPlan()">
 
           @if (!clienteSeleccionado) {
-            <option value="">
-              Selecciona un cliente
-            </option>
+
+          <option value="">
+            Selecciona un cliente
+          </option>
+
           } @else if (cargandoPlanes) {
-            <option value="">
-              Cargando planes...
-            </option>
+
+          <option value="">
+            Cargando planes...
+          </option>
+
           } @else if (planes.length === 0) {
-            <option value="">
-              Sin planes semanales
-            </option>
+
+          <option value="">
+            Sin planes semanales
+          </option>
+
           }
 
           @for (plan of planes; track plan.id) {
-            <option [value]="plan.id">
-              {{ plan.nombre }}
-            </option>
+
+          <option [value]="plan.id">
+            {{ plan.nombre }}
+          </option>
+
           }
 
         </select>
@@ -110,140 +122,370 @@
       </div>
 
     </div>
+    <!-- CARGA DE PLANES -->
+
+    @if (cargandoPlanes) {
+    <app-cargando mensaje="Cargando planes semanales..." descripcion="Consultando las rutinas asignadas al cliente." />
+    }
 
     <!-- MENSAJES -->
     @if (aviso) {
-      <p
-        id="aviso-seguimiento"
-        class="texto-secundario"
-        role="status"
-      >
-        {{ aviso }}
-      </p>
+
+    <p id="aviso-seguimiento" class="texto-secundario" role="status">
+      {{ aviso }}
+    </p>
+
     }
 
     <!-- VISTA SEMANAL -->
     @if (vistaVisible) {
-      <div
-        id="vista-semana"
-        class="vista-semana"
-      >
 
-        <!-- PERIODO DEL PLAN -->
-        <p
-          id="periodo-seguimiento"
-          class="texto-secundario nota-seguimiento"
-        >
-          {{ periodoTexto }}
-        </p>
+    <div id="vista-semana" class="vista-semana">
 
-        <!-- NAVEGACIÓN POR SEMANAS -->
-        <div class="barra-semana">
+      <!-- PERIODO DEL PLAN -->
+      <p id="periodo-seguimiento" class="texto-secundario nota-seguimiento">
+        {{ periodoTexto }}
+      </p>
 
-          <h3
-            id="rango-semana"
-            aria-live="polite"
-          >
-            {{ rangoSemana }}
-          </h3>
+      <!-- NAVEGACIÓN POR SEMANAS -->
+      <div class="barra-semana">
 
-          <div class="acciones-semana">
+        <h3 id="rango-semana" aria-live="polite">
+          {{ rangoSemana }}
+        </h3>
 
-            <button
-              id="semana-anterior"
-              type="button"
-              class="boton boton-secundario"
-              aria-label="Semana anterior"
-              (click)="semanaAnterior()"
-            >
-              ‹
-            </button>
+        <div class="acciones-semana">
 
-            <button
-              id="semana-actual"
-              type="button"
-              class="boton boton-secundario"
-              (click)="semanaActual()"
-            >
-              Hoy
-            </button>
+          <button id="semana-anterior" type="button" class="btn fit-btn-secondary" aria-label="Semana anterior"
+            (click)="semanaAnterior()">
+            ‹
+          </button>
 
-            <button
-              id="semana-siguiente"
-              type="button"
-              class="boton boton-secundario"
-              aria-label="Semana siguiente"
-              (click)="semanaSiguiente()"
-            >
-              ›
-            </button>
+          <button id="semana-actual" type="button" class="btn fit-btn-secondary" (click)="semanaActual()">
+            Hoy
+          </button>
 
-          </div>
+          <button id="semana-siguiente" type="button" class="btn fit-btn-secondary" aria-label="Semana siguiente"
+            (click)="semanaSiguiente()">
+            ›
+          </button>
+
         </div>
 
-        <!-- LOS SIETE DÍAS -->
-        <ul
-          id="dias-seguimiento"
-          class="dias-seguimiento"
-          aria-label="Cumplimiento por día"
-        >
+      </div>
+      <!-- CARGA DEL HISTORIAL -->
 
-          @for (dia of diasCalendario; track dia.clave) {
-            <li
-              class="dia-seguimiento"
-              [attr.aria-current]="
-                dia.esHoy ? 'date' : null
-              "
-            >
+      @if (cargandoHistorial) {
+      <app-cargando mensaje="Consultando entrenamientos..." [compacto]="true" />
+      }
 
-              <time [attr.datetime]="dia.clave">
-                {{ dia.fechaTexto }}
-              </time>
+      <!-- CALENDARIO SEMANAL -->
+      <ul id="dias-seguimiento" class="dias-seguimiento" aria-label="Cumplimiento por día"
+        [attr.aria-busy]="cargandoHistorial">
 
-              @if (dia.rutinaNombre) {
-                <p class="rutina-del-dia">
-                  {{ dia.rutinaNombre }}
-                </p>
-              }
+        @for (dia of diasCalendario; track dia.clave) {
 
-              <span
-                class="estado-seguimiento"
-                [ngClass]="'estado-' + dia.estado"
-              >
-                {{ dia.estadoTexto }}
-              </span>
+        <li class="dia-seguimiento" [attr.aria-current]="dia.esHoy ? 'date' : null">
 
-            </li>
-          }
+          <!-- FECHA -->
+          <time [attr.datetime]="dia.clave">
+            {{ dia.fechaTexto }}
+          </time>
 
-        </ul>
+          <!-- NOMBRE DE LA RUTINA -->
+          @if (dia.rutinaNombre) {
 
-        <!-- RESUMEN DE CUMPLIMIENTO -->
-        <div class="resumen-seguimiento">
-
-          <strong
-            id="porcentaje-semana"
-            class="porcentaje-semana"
-          >
-            {{ porcentajeSemana }}
-          </strong>
-
-          <p id="resumen-semana">
-            {{ resumenSemana }}
+          <p class="rutina-del-dia">
+            {{ dia.rutinaNombre }}
           </p>
 
-        </div>
+          }
 
-        <!-- NOTA ORIGINAL -->
-        <p class="texto-secundario nota-seguimiento">
-          «Sin registro» indica que el día terminó sin
-          confirmación. Los descansos y las fechas fuera
-          del periodo quedan fuera del cálculo.
+          <!-- ESTADO DEL ENTRENAMIENTO -->
+          <span class="estado-seguimiento" [ngClass]="'estado-' + dia.estado">
+            {{ dia.estadoTexto }}
+          </span>
+
+          <!-- CONSULTAR ENTRENAMIENTO -->
+
+          @if (dia.sesiones.length > 0) {
+
+          <button type="button" class="btn fit-btn-secondary fit-ver-entrenamiento" (click)="abrirEntrenamiento(dia)">
+
+            {{ dia.sesiones.length === 1
+            ? 'Ver entrenamiento'
+            : 'Ver entrenamientos (' + dia.sesiones.length + ')' }}
+
+          </button>
+
+          }
+
+
+        </li>
+
+        }
+
+      </ul>
+
+      <!-- RESUMEN DE CUMPLIMIENTO -->
+      <div class="resumen-seguimiento" role="status" aria-live="polite">
+
+        <strong id="porcentaje-semana" class="porcentaje-semana">
+          {{ porcentajeSemana }}
+        </strong>
+
+        <p id="resumen-semana">
+          {{ resumenSemana }}
         </p>
 
       </div>
+
+      <!-- AVISO DE INFORMACIÓN OFFLINE -->
+      @if (historialLocal) {
+
+      <p class="fit-aviso-historial-local" role="status">
+
+        Estás consultando entrenamientos guardados
+        en este dispositivo. La información puede no
+        estar actualizada.
+
+      </p>
+
+      }
+
+      <!-- NOTA SOBRE LOS DÍAS FLEXIBLES -->
+      <p class="texto-secundario nota-seguimiento">
+
+        Los días de entrenamiento son sugeridos.
+        El cliente puede completar sus sesiones en
+        diferentes días de la semana, dentro del
+        periodo de su plan.
+
+        El cumplimiento se calcula a partir de las
+        sesiones realizadas, sin contabilizar dos veces
+        la misma sesión sugerida durante una semana.
+
+      </p>
+
+    </div>
+
     }
 
   </section>
+
+  <!-- VENTANA DE DETALLE DEL ENTRENAMIENTO -->
+
+  <dialog #dialogEntrenamiento class="fit-dialogo-entrenamiento" aria-labelledby="titulo-detalle-entrenamiento"
+    (close)="alCerrarEntrenamiento()">
+
+    @if (diaEntrenamiento; as dia) {
+
+    <div class="fit-modal-entrenamiento">
+
+      <!-- ENCABEZADO -->
+      <header class="fit-modal-encabezado">
+
+        <div>
+
+          <h2 id="titulo-detalle-entrenamiento">
+            Detalle del entrenamiento
+          </h2>
+
+          <p class="texto-secundario mb-1">
+            {{ clienteSeleccionado?.nombre }}
+          </p>
+
+          <small class="texto-secundario">
+            {{ fechaEntrenamientoTexto }}
+          </small>
+
+        </div>
+
+        <button type="button" class="fit-modal-cerrar" aria-label="Cerrar detalle del entrenamiento"
+          (click)="cerrarEntrenamiento()">
+          ×
+        </button>
+
+      </header>
+
+      <!-- CONTENIDO -->
+      <div class="fit-modal-cuerpo">
+
+        @if (historialLocal) {
+
+        <p class="fit-aviso-historial-local">
+
+          Información guardada en este dispositivo.
+
+        </p>
+
+        }
+
+        @for (sesion of dia.sesiones; track sesion.id) {
+
+        <section class="fit-sesion-modal">
+
+          <!-- NOMBRE Y ESTADO -->
+          <div class="fit-sesion-modal-titulo">
+
+            <h3>
+              {{ sesion.dia?.nombre || sesion.rutina.nombre }}
+            </h3>
+
+            <span class="estado-seguimiento estado-completada">
+              Completada
+            </span>
+
+          </div>
+
+          <!-- DÍAS DE ENTRENAMIENTO -->
+          <div class="fit-datos-sesion">
+
+            <div>
+
+              <small>Día sugerido</small>
+
+              <strong>
+                {{ nombreDia(sesion.dia?.diaSemana) }}
+              </strong>
+
+            </div>
+
+            <div>
+
+              <small>Día realizado</small>
+
+              <strong>
+                {{ nombreDia(sesion.diaRealizado) }}
+              </strong>
+
+            </div>
+
+          </div>
+
+          @if (!sesion.cuentaParaCumplimiento) {
+
+          <p class="texto-secundario small">
+
+            Esta sesión no suma nuevamente
+            al cumplimiento semanal.
+
+          </p>
+
+          }
+
+          <!-- EJERCICIOS REALIZADOS -->
+
+          <div class="fit-ejercicios-entrenamiento">
+
+            @for (
+            ejercicio of agruparEjercicios(sesion);
+            track ejercicio.clave
+            ) {
+
+            <article class="fit-ejercicio-entrenamiento">
+
+              <header>
+
+                <h4>
+                  {{ ejercicio.nombre }}
+                </h4>
+
+                <small class="texto-secundario">
+
+                  {{ ejercicio.series.length }}
+
+                  {{ ejercicio.series.length === 1
+                  ? 'serie registrada'
+                  : 'series registradas' }}
+
+                </small>
+
+              </header>
+
+              <!-- TABLA DE SERIES -->
+              <div class="fit-tabla-entrenamiento-contenedor">
+
+                <table class="fit-tabla-entrenamiento">
+
+                  <thead>
+
+                    <tr>
+                      <th scope="col">Serie</th>
+                      <th scope="col">Peso</th>
+                      <th scope="col">Repeticiones</th>
+                    </tr>
+
+                  </thead>
+
+                  <tbody>
+
+                    @for (
+                    registro of ejercicio.series;
+                    track registro.id
+                    ) {
+
+                    <tr>
+
+                      <td>
+                        {{ registro.numeroSerie }}
+                      </td>
+
+                      <td>
+
+                        {{ registro.pesoKg !== null
+                        ? registro.pesoKg + ' kg'
+                        : '—' }}
+
+                      </td>
+
+                      <td>
+                        {{ registro.repeticiones }}
+                      </td>
+
+                    </tr>
+
+                    }
+
+                  </tbody>
+
+                </table>
+
+              </div>
+
+            </article>
+
+            } @empty {
+
+            <p class="texto-secundario">
+
+              No hay ejercicios registrados en esta sesión.
+
+            </p>
+
+            }
+
+          </div>
+
+        </section>
+
+        }
+
+      </div>
+
+      <!-- PIE DE LA VENTANA -->
+      <footer class="fit-modal-pie">
+
+        <button type="button" class="btn fit-btn-secondary" (click)="cerrarEntrenamiento()">
+          Cerrar
+        </button>
+
+      </footer>
+
+    </div>
+
+    }
+
+  </dialog>
 
 </main>
