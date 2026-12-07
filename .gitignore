@@ -30,3 +30,9 @@ Thumbs.db
 
 # Archivos de revisión temporal
 estructura-fitregister.txt
+
+# Notas locales de Claude
+CLAUDE.md
+
+# Cliente generado por Prisma
+api/generated/
