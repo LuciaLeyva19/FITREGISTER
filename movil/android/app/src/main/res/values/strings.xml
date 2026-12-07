@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Fitregister</string>
+    <string name="title_activity_main">Fitregister</string>
+    <string name="package_name">com.fitregister.com</string>
+    <string name="custom_url_scheme">com.fitregister.com</string>
+</resources>

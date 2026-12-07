@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@capacitor/preferences": "^8.0.1",
+    "@ionic/angular": "^9.0.13"
+  }
+}

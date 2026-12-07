@@ -1,0 +1,404 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────── Enums ───────────────
+
+enum Rol {
+  entrenador
+  cliente
+
+  @@map("rol")
+}
+
+enum EstadoVinculo {
+  activo
+  desvinculado
+
+  @@map("estado_vinculo")
+}
+
+enum EstadoRutina {
+  activa
+  finalizada
+  archivada
+
+  @@map("estado_rutina")
+}
+
+enum DiaSemana {
+  lunes
+  martes
+  miercoles
+  jueves
+  viernes
+  sabado
+  domingo
+
+  @@map("dia_semana")
+}
+
+enum EstadoSesion {
+  pendiente
+  completada
+  incompleta
+
+  @@map("estado_sesion")
+}
+
+enum Plan {
+  FREE
+  PRO
+
+  @@map("plan")
+}
+
+enum EstadoSuscripcion {
+  activa
+  vencida
+
+  @@map("estado_suscripcion")
+}
+
+enum TipoNotificacion {
+  solicitud_cambio_ejercicio
+  solicitud_nueva_rutina
+  consulta
+  sesion_completada
+  nuevo_cliente
+  cuestionario_completado
+  plan_por_vencer
+  plan_vencido
+
+  @@map("tipo_notificacion")
+}
+
+enum EstadoAtencion {
+  pendiente
+  atendida
+  rechazada
+
+  @@map("estado_atencion")
+}
+
+// ─────────────── Cuentas ───────────────
+
+model Usuario {
+  id             Int      @id @default(autoincrement())
+  nombre         String   @db.VarChar(100)
+  apellidos      String   @db.VarChar(100)
+  correo         String   @unique @db.VarChar(150)
+  contrasenaHash String   @map("contrasena_hash")
+  rol            Rol
+  telefono       String?  @db.VarChar(20)
+  fotoUrl        String?  @map("foto_url")
+  activo         Boolean  @default(true)
+  creadoEn       DateTime @default(now()) @map("creado_en")
+  actualizadoEn  DateTime @updatedAt @map("actualizado_en")
+
+  entrenador Entrenador?
+  cliente    Cliente?
+
+  @@map("usuarios")
+}
+
+model Entrenador {
+  id                Int     @id @default(autoincrement())
+  usuarioId         Int     @unique @map("usuario_id")
+  codigoVinculacion String? @unique @map("codigo_vinculacion") @db.VarChar(12)
+
+  usuario        Usuario           @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  suscripcion    Suscripcion?
+  vinculos       Vinculo[]
+  ejercicios     Ejercicio[]
+  rutinas        Rutina[]
+  plantillas     PlantillaRutina[]
+  notificaciones Notificacion[]
+
+  @@map("entrenadores")
+}
+
+model Cliente {
+  id              Int       @id @default(autoincrement())
+  usuarioId       Int       @unique @map("usuario_id")
+  fechaNacimiento DateTime? @map("fecha_nacimiento") @db.Date
+  sexo            String?   @db.VarChar(20)
+  estaturaCm      Int?      @map("estatura_cm")
+  pesoKg          Decimal?  @map("peso_kg") @db.Decimal(5, 2)
+
+  usuario        Usuario        @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  cuestionario   Cuestionario?
+  vinculos       Vinculo[]
+  rutinas        Rutina[]
+  sesiones       Sesion[]
+  notificaciones Notificacion[]
+
+  @@map("clientes")
+}
+
+// ─────────────── Vinculación y cuestionario ───────────────
+
+model Cuestionario {
+  id             Int      @id @default(autoincrement())
+  clienteId      Int      @unique @map("cliente_id")
+  objetivo       String   @db.Text
+  experiencia    String   @db.VarChar(50)
+  disponibilidad String   @db.Text
+  equipo         String?  @db.Text
+  lesiones       String?  @db.Text
+  limitaciones   String?  @db.Text
+  observaciones  String?  @db.Text
+  creadoEn       DateTime @default(now()) @map("creado_en")
+  actualizadoEn  DateTime @updatedAt @map("actualizado_en")
+
+  cliente Cliente @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  @@map("cuestionarios")
+}
+
+model Vinculo {
+  id             Int           @id @default(autoincrement())
+  entrenadorId   Int           @map("entrenador_id")
+  clienteId      Int           @map("cliente_id")
+  estado         EstadoVinculo @default(activo)
+  vinculadoEn    DateTime      @default(now()) @map("vinculado_en")
+  desvinculadoEn DateTime?     @map("desvinculado_en")
+
+  entrenador Entrenador @relation(fields: [entrenadorId], references: [id])
+  cliente    Cliente    @relation(fields: [clienteId], references: [id])
+
+  @@index([entrenadorId, estado])
+  @@index([clienteId, estado])
+  @@map("vinculos")
+}
+
+// ─────────────── Ejercicios ───────────────
+
+model Ejercicio {
+  id             Int      @id @default(autoincrement())
+  entrenadorId   Int?     @map("entrenador_id") // null = ejercicio general
+  nombre         String   @db.VarChar(100)
+  grupoMuscular  String   @map("grupo_muscular") @db.VarChar(50)
+  instrucciones  String?  @db.Text
+  imagenUrl      String?  @map("imagen_url")
+  imagenPublicId String?  @map("imagen_public_id") // id de la imagen en Cloudinary (para poder borrarla)
+  archivado      Boolean  @default(false)
+  creadoEn       DateTime @default(now()) @map("creado_en")
+  actualizadoEn  DateTime @updatedAt @map("actualizado_en")
+
+  entrenador          Entrenador?          @relation(fields: [entrenadorId], references: [id])
+  rutinaEjercicios    RutinaEjercicio[]
+  plantillaEjercicios PlantillaEjercicio[]
+  registros           RegistroSerie[]
+
+  @@index([entrenadorId])
+  @@map("ejercicios")
+}
+
+// ─────────────── Rutinas (asignadas a un cliente) ───────────────
+
+model Rutina {
+  id            Int          @id @default(autoincrement())
+  entrenadorId  Int          @map("entrenador_id")
+  clienteId     Int          @map("cliente_id")
+  plantillaId   Int?         @map("plantilla_id")
+  nombre        String       @db.VarChar(100)
+  descripcion   String?      @db.Text
+  fechaInicio   DateTime     @map("fecha_inicio") @db.Date
+  fechaFin      DateTime?    @map("fecha_fin") @db.Date
+  estado        EstadoRutina @default(activa)
+  // Identificador que genera la app al crear (idempotencia): reintentar con el mismo no duplica
+  operacionId   String?      @map("operacion_id") @db.VarChar(100)
+  creadoEn      DateTime     @default(now()) @map("creado_en")
+  actualizadoEn DateTime     @updatedAt @map("actualizado_en")
+
+  entrenador Entrenador       @relation(fields: [entrenadorId], references: [id])
+  cliente    Cliente          @relation(fields: [clienteId], references: [id])
+  plantilla  PlantillaRutina? @relation(fields: [plantillaId], references: [id], onDelete: SetNull)
+  dias       RutinaDia[]
+  sesiones   Sesion[]
+
+  @@unique([entrenadorId, operacionId])
+  @@index([clienteId, estado])
+  @@index([entrenadorId])
+  @@map("rutinas")
+}
+
+// Cada día de la rutina cae en un día de la semana y se repite cada semana
+// entre fechaInicio y fechaFin. Los días que no aparecen son de descanso.
+model RutinaDia {
+  id        Int       @id @default(autoincrement())
+  rutinaId  Int       @map("rutina_id")
+  diaSemana DiaSemana @map("dia_semana")
+  nombre    String    @db.VarChar(100)
+  orden     Int // 1 = lunes ... 7 = domingo
+
+  rutina     Rutina            @relation(fields: [rutinaId], references: [id], onDelete: Cascade)
+  ejercicios RutinaEjercicio[]
+  sesiones   Sesion[]
+
+  @@unique([rutinaId, diaSemana])
+  @@map("rutina_dias")
+}
+
+model RutinaEjercicio {
+  id               Int      @id @default(autoincrement())
+  rutinaDiaId      Int      @map("rutina_dia_id")
+  ejercicioId      Int      @map("ejercicio_id")
+  orden            Int
+  series           Int
+  repeticiones     Int
+  pesoObjetivoKg   Decimal? @map("peso_objetivo_kg") @db.Decimal(6, 2)
+  descansoSegundos Int?     @map("descanso_segundos")
+  indicaciones     String?  @db.Text
+
+  dia       RutinaDia       @relation(fields: [rutinaDiaId], references: [id], onDelete: Cascade)
+  ejercicio Ejercicio       @relation(fields: [ejercicioId], references: [id])
+  registros RegistroSerie[]
+
+  @@index([rutinaDiaId])
+  @@map("rutina_ejercicios")
+}
+
+// ─────────────── Plantillas (Plan Pro) ───────────────
+
+model PlantillaRutina {
+  id            Int      @id @default(autoincrement())
+  entrenadorId  Int      @map("entrenador_id")
+  nombre        String   @db.VarChar(100)
+  descripcion   String?  @db.Text
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  entrenador Entrenador     @relation(fields: [entrenadorId], references: [id])
+  dias       PlantillaDia[]
+  rutinas    Rutina[]
+
+  @@index([entrenadorId])
+  @@map("plantillas_rutina")
+}
+
+model PlantillaDia {
+  id          Int       @id @default(autoincrement())
+  plantillaId Int       @map("plantilla_id")
+  diaSemana   DiaSemana @map("dia_semana")
+  nombre      String    @db.VarChar(100)
+  orden       Int // 1 = lunes ... 7 = domingo
+
+  plantilla  PlantillaRutina      @relation(fields: [plantillaId], references: [id], onDelete: Cascade)
+  ejercicios PlantillaEjercicio[]
+
+  @@unique([plantillaId, diaSemana])
+  @@map("plantilla_dias")
+}
+
+model PlantillaEjercicio {
+  id               Int      @id @default(autoincrement())
+  plantillaDiaId   Int      @map("plantilla_dia_id")
+  ejercicioId      Int      @map("ejercicio_id")
+  orden            Int
+  series           Int
+  repeticiones     Int
+  pesoObjetivoKg   Decimal? @map("peso_objetivo_kg") @db.Decimal(6, 2)
+  descansoSegundos Int?     @map("descanso_segundos")
+  indicaciones     String?  @db.Text
+
+  dia       PlantillaDia @relation(fields: [plantillaDiaId], references: [id], onDelete: Cascade)
+  ejercicio Ejercicio    @relation(fields: [ejercicioId], references: [id])
+
+  @@index([plantillaDiaId])
+  @@map("plantilla_ejercicios")
+}
+
+// ─────────────── Seguimiento ───────────────
+
+model Sesion {
+  id          Int          @id @default(autoincrement())
+  clienteId   Int          @map("cliente_id")
+  rutinaId    Int          @map("rutina_id")
+  rutinaDiaId Int?         @map("rutina_dia_id")
+  // Copia del día que se completó (la "sesión del lunes"), para que el historial no dependa
+  // de la rutina: si el entrenador la edita, rutinaDiaId puede quedar en null.
+  diaSemana   DiaSemana?   @map("dia_semana")
+  diaNombre   String?      @map("dia_nombre") @db.VarChar(100)
+  fecha       DateTime     @db.Date // fecha REAL en que se entrenó
+  estado      EstadoSesion @default(pendiente)
+  inicio      DateTime?
+  fin         DateTime?
+  notas       String?      @db.Text
+  creadoEn    DateTime     @default(now()) @map("creado_en")
+
+  cliente   Cliente         @relation(fields: [clienteId], references: [id])
+  rutina    Rutina          @relation(fields: [rutinaId], references: [id])
+  dia       RutinaDia?      @relation(fields: [rutinaDiaId], references: [id], onDelete: SetNull)
+  registros RegistroSerie[]
+
+  @@index([clienteId, fecha])
+  @@index([rutinaId])
+  @@map("sesiones")
+}
+
+model RegistroSerie {
+  id                Int      @id @default(autoincrement())
+  sesionId          Int      @map("sesion_id")
+  ejercicioId       Int      @map("ejercicio_id")
+  rutinaEjercicioId Int?     @map("rutina_ejercicio_id")
+  numeroSerie       Int      @map("numero_serie")
+  pesoKg            Decimal? @map("peso_kg") @db.Decimal(6, 2)
+  repeticiones      Int
+  creadoEn          DateTime @default(now()) @map("creado_en")
+
+  sesion          Sesion           @relation(fields: [sesionId], references: [id], onDelete: Cascade)
+  ejercicio       Ejercicio        @relation(fields: [ejercicioId], references: [id])
+  rutinaEjercicio RutinaEjercicio? @relation(fields: [rutinaEjercicioId], references: [id], onDelete: SetNull)
+
+  @@index([sesionId])
+  @@index([ejercicioId])
+  @@map("registros_series")
+}
+
+// ─────────────── Plan Pro y notificaciones ───────────────
+
+model Suscripcion {
+  id               Int               @id @default(autoincrement())
+  entrenadorId     Int               @unique @map("entrenador_id")
+  plan             Plan              @default(FREE)
+  estado           EstadoSuscripcion @default(activa)
+  fechaInicio      DateTime          @default(now()) @map("fecha_inicio")
+  fechaVencimiento DateTime?         @map("fecha_vencimiento")
+  pruebaUtilizada  Boolean           @default(false) @map("prueba_utilizada")
+  actualizadoEn    DateTime          @updatedAt @map("actualizado_en")
+
+  entrenador     Entrenador     @relation(fields: [entrenadorId], references: [id], onDelete: Cascade)
+  notificaciones Notificacion[]
+
+  @@map("suscripciones")
+}
+
+model Notificacion {
+  id             Int              @id @default(autoincrement())
+  entrenadorId   Int              @map("entrenador_id")
+  clienteId      Int?             @map("cliente_id")
+  suscripcionId  Int?             @map("suscripcion_id")
+  tipo           TipoNotificacion
+  mensaje        String           @db.Text
+  leida          Boolean          @default(false)
+  estadoAtencion EstadoAtencion   @default(pendiente) @map("estado_atencion")
+  // Solo en solicitudes: lo que contestó el entrenador y cuándo la atendió o rechazó
+  respuesta      String?          @db.Text
+  atendidaEn     DateTime?        @map("atendida_en")
+  creadaEn       DateTime         @default(now()) @map("creada_en")
+
+  entrenador  Entrenador   @relation(fields: [entrenadorId], references: [id], onDelete: Cascade)
+  cliente     Cliente?     @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+  suscripcion Suscripcion? @relation(fields: [suscripcionId], references: [id], onDelete: SetNull)
+
+  @@index([entrenadorId, leida])
+  @@index([clienteId, tipo])
+  @@map("notificaciones")
+}

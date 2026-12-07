@@ -1,0 +1,21 @@
+<div class="fit-cargando" [class.fit-cargando-compacto]="compacto" role="status" aria-live="polite">
+
+    <span class="fit-spinner" aria-hidden="true"></span>
+
+    <div class="fit-cargando-textos">
+
+        <strong class="fit-cargando-mensaje">
+            {{ mensaje }}
+        </strong>
+
+        @if (descripcion) {
+
+        <small class="fit-cargando-descripcion">
+            {{ descripcion }}
+        </small>
+
+        }
+
+    </div>
+
+</div>

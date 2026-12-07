@@ -1,0 +1,13 @@
+node_modules
+# Keep environment variables out of version control
+.env
+
+/generated/prisma
+
+node_modules
+
+# Skills de IA instaladas por prisma init (solo locales)
+.agents/
+.claude/
+.windsurf/
+skills-lock.json
