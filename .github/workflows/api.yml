@@ -1,0 +1,81 @@
+# CI/CD de la API de FITREGISTER
+# - CI: en cada push o pull request que toque api/, instala dependencias y corre las
+#   pruebas (Vitest + Supertest) con reporte de cobertura.
+# - CD: solo en un push a feature/api (la rama que despliega Render) y solo si las
+#   pruebas pasaron, avisa a Render con el Deploy Hook para que despliegue.
+#
+# Secretos del repositorio (Settings → Secrets and variables → Actions):
+#   DATABASE_URL        conexión a PostgreSQL (Neon). Las pruebas solo crean cuentas test_ y las borran.
+#   RENDER_DEPLOY_HOOK  URL del Deploy Hook del servicio de la API en Render.
+name: API · pruebas y despliegue
+
+on:
+  push:
+    paths: ["api/**", ".github/workflows/api.yml"]
+  pull_request:
+    branches: [feature/api, develop, main]
+    paths: ["api/**", ".github/workflows/api.yml"]
+  workflow_dispatch:
+
+# Las pruebas comparten la base de datos: nunca dos ejecuciones al mismo tiempo
+concurrency:
+  group: api-pruebas
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    name: Pruebas (Vitest + Supertest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: api
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # Clave temporal: las pruebas firman y verifican sus propios tokens
+      JWT_SECRET: ci-${{ github.run_id }}-${{ github.run_attempt }}
+      JWT_EXPIRA: 1h
+      ZONA_HORARIA: America/Hermosillo
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      - name: Instalar dependencias (genera el cliente de Prisma)
+        run: npm ci
+
+      - name: Ejecutar pruebas con cobertura
+        run: npm run test:coverage
+
+      - name: Guardar reporte de cobertura
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cobertura-api
+          path: api/coverage/
+          retention-days: 14
+
+  despliegue:
+    name: Despliegue en Render
+    needs: pruebas
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/api'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Avisar a Render (Deploy Hook)
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "::error::Falta el secreto RENDER_DEPLOY_HOOK"
+            exit 1
+          fi
+          curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK" -o /dev/null
+          echo "Render recibió la orden de desplegar el commit ${GITHUB_SHA::7}"
