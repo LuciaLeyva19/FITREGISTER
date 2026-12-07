@@ -1,0 +1,14 @@
+{
+  "name": "fitregister-pruebas-pwa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pruebas de extremo a extremo (Playwright) de la PWA desplegada en Render",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "reporte": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}
