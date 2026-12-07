@@ -48,6 +48,14 @@ jobs:
           cache: npm
           cache-dependency-path: api/package-lock.json
 
+      - name: Revisar el secreto DATABASE_URL
+        run: |
+          case "$DATABASE_URL" in
+            "") echo "::error::Falta el secreto DATABASE_URL"; exit 1 ;;
+            postgres://*|postgresql://*) echo "DATABASE_URL tiene el formato correcto" ;;
+            *) echo "::error::DATABASE_URL debe empezar con postgresql:// (sin comillas, sin espacios y sin 'DATABASE_URL=')"; exit 1 ;;
+          esac
+
       - name: Instalar dependencias (genera el cliente de Prisma)
         run: npm ci
 
