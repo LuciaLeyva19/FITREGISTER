@@ -250,3 +250,32 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.periodo-precio {
+  font-size: 0.95rem;
+  font-weight: 400;
+  color: #94a3b8;
+}
+
+.descripcion-precio {
+  font-size: 0.9rem;
+  color: #94a3b8;
+  margin-top: -8px;
+  margin-bottom: 20px;
+}
+
+.prueba-gratuita {
+  color: #2dd4bf;
+  font-weight: 600;
+}
+
+.fit-aviso-prueba {
+  background: rgba(45, 212, 191, 0.08);
+  border: 1px solid rgba(45, 212, 191, 0.25);
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin: 16px 0;
+  color: #99e6df;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}

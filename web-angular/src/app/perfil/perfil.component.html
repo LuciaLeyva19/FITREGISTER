@@ -1,0 +1,308 @@
+<main class="contenido pantalla-perfil">
+
+    <header class="mb-4">
+        <h1>Mi perfil</h1>
+
+        <p class="texto-secundario">
+            Consulta y administra tu información personal.
+        </p>
+    </header>
+
+    @if (!conectado) {
+
+    <div class="fit-aviso mb-4" role="status">
+        Estás sin conexión. Puedes consultar tus datos,
+        pero necesitas internet para modificarlos.
+    </div>
+
+    }
+
+    @if (mensaje) {
+
+    <div class="perfil-mensaje mb-4" role="status">
+        {{ mensaje }}
+    </div>
+
+    }
+
+    @if (error) {
+
+    <div class="perfil-error mb-4" role="alert">
+        {{ error }}
+    </div>
+
+    }
+
+    @if (cargando) {
+
+    <p class="texto-secundario">
+        Consultando información...
+    </p>
+
+    }
+
+    @if (usuario; as datosUsuario) {
+
+    <section class="tarjeta perfil-resumen mb-4">
+
+        <div class="perfil-avatar">
+            {{ iniciales }}
+        </div>
+
+        <div>
+            <h2>
+                {{ datosUsuario.nombre }}
+                {{ datosUsuario.apellidos }}
+            </h2>
+
+            <p class="texto-secundario mb-0">
+                Entrenador personal
+            </p>
+
+            <a routerLink="/plan-pro" class="perfil-enlace">
+                Consultar mi suscripción →
+            </a>
+        </div>
+
+    </section>
+
+    <section class="tarjeta perfil-seccion mb-4">
+
+        <h2>Información personal</h2>
+
+        @if (!editando) {
+
+        <div class="perfil-grid">
+
+            <div class="perfil-dato">
+                <span>Nombre</span>
+                <strong>{{ datosUsuario.nombre }}</strong>
+            </div>
+
+            <div class="perfil-dato">
+                <span>Apellidos</span>
+                <strong>{{ datosUsuario.apellidos }}</strong>
+            </div>
+
+            <div class="perfil-dato">
+                <span>Correo electrónico</span>
+                <strong>{{ datosUsuario.correo }}</strong>
+            </div>
+
+            <div class="perfil-dato">
+                <span>Tipo de usuario</span>
+                <strong>Entrenador</strong>
+            </div>
+
+        </div>
+
+        <button type="button" class="btn perfil-boton" [disabled]="!conectado || procesando || cargando"
+            (click)="abrirEdicion()">
+            Editar información
+        </button>
+
+        } @else {
+
+        <form #formPerfil="ngForm" (ngSubmit)="guardarPerfil()">
+
+            <div class="perfil-grid">
+
+                <div class="perfil-campo">
+                    <label for="nombre">Nombre</label>
+
+                    <input id="nombre" name="nombre" [(ngModel)]="datos.nombre" minlength="2" maxlength="100"
+                        required />
+                </div>
+
+                <div class="perfil-campo">
+                    <label for="apellidos">Apellidos</label>
+
+                    <input id="apellidos" name="apellidos" [(ngModel)]="datos.apellidos" minlength="2" maxlength="100"
+                        required />
+                </div>
+
+                <div class="perfil-campo">
+                    <label for="correo">Correo electrónico</label>
+
+                    <input id="correo" name="correo" type="email" [(ngModel)]="datos.correo" required email />
+                </div>
+
+                @if (correoModificado) {
+
+                <div class="perfil-campo">
+
+                    <label for="contrasenaCorreo">
+                        Contraseña actual
+                    </label>
+
+                    <input id="contrasenaCorreo" name="contrasenaCorreo" type="password" autocomplete="current-password"
+                        [(ngModel)]="contrasenaCorreo" required />
+
+                    <small class="texto-secundario">
+                        Confirma tu identidad para cambiar el correo.
+                    </small>
+
+                </div>
+
+                }
+
+            </div>
+
+            <div class="perfil-acciones">
+
+                <button type="submit" class="btn perfil-boton"
+                    [disabled]="formPerfil.invalid || procesando || !conectado">
+                    {{ procesando ? 'Guardando...' : 'Guardar cambios' }}
+                </button>
+
+                <button type="button" class="btn fit-btn-secondary" [disabled]="procesando"
+                    (click)="cancelarFormularios()">
+                    Cancelar
+                </button>
+
+            </div>
+
+        </form>
+
+        }
+
+    </section>
+
+    <section class="tarjeta perfil-seccion mb-4">
+
+        <h2>Seguridad</h2>
+
+        <p class="texto-secundario">
+            Mantén protegida tu cuenta actualizando tu contraseña.
+        </p>
+
+        @if (!cambiandoContrasena) {
+
+        <button type="button" class="btn perfil-boton-seguridad" [disabled]="!conectado || procesando"
+            (click)="abrirCambioContrasena()">
+            Cambiar contraseña
+        </button>
+
+        } @else {
+
+        <form #formContrasena="ngForm" (ngSubmit)="guardarContrasena()">
+
+            <div class="perfil-grid">
+
+                <div class="perfil-campo">
+                    <label for="actual">Contraseña actual</label>
+
+                    <input id="actual" name="actual" type="password" autocomplete="current-password"
+                        [(ngModel)]="contrasenaActual" required />
+                </div>
+
+                <div class="perfil-campo">
+                    <label for="nueva">Nueva contraseña</label>
+
+                    <input id="nueva" name="nueva" type="password" autocomplete="new-password"
+                        [(ngModel)]="contrasenaNueva" minlength="8" maxlength="72" required />
+                </div>
+
+                <div class="perfil-campo">
+                    <label for="confirmar">
+                        Confirmar nueva contraseña
+                    </label>
+
+                    <input id="confirmar" name="confirmar" type="password" autocomplete="new-password"
+                        [(ngModel)]="confirmarContrasena" required />
+                </div>
+
+            </div>
+
+            <div class="perfil-acciones">
+
+                <button type="submit" class="btn perfil-boton"
+                    [disabled]="formContrasena.invalid || procesando || !conectado">
+                    Actualizar contraseña
+                </button>
+
+                <button type="button" class="btn fit-btn-secondary" [disabled]="procesando"
+                    (click)="cancelarFormularios()">
+                    Cancelar
+                </button>
+
+            </div>
+
+        </form>
+
+        }
+
+    </section>
+
+    <section class="tarjeta perfil-peligro">
+
+        <h2>Eliminar cuenta</h2>
+
+        <p class="texto-secundario">
+            Si eliminas tu cuenta, perderás el acceso a FITREGISTER.
+            Tus clientes quedarán desvinculados y sus rutinas activas
+            se finalizarán. Su historial de entrenamiento se conservará.
+        </p>
+
+        @if (!eliminandoCuenta) {
+
+        <button type="button" class="btn perfil-boton-peligro" [disabled]="!conectado || procesando"
+            (click)="abrirEliminarCuenta()">
+            Eliminar mi cuenta
+        </button>
+
+        } @else {
+
+        <form (ngSubmit)="eliminarCuenta()">
+
+            <p class="perfil-advertencia">
+                Esta acción desactivará tu cuenta.
+                No podrás volver a iniciar sesión con ella.
+            </p>
+
+            <div class="perfil-campo">
+
+                <label for="eliminarContrasena">
+                    Confirma tu contraseña actual
+                </label>
+
+                <input id="eliminarContrasena" name="eliminarContrasena" type="password" autocomplete="current-password"
+                    [(ngModel)]="contrasenaEliminar" required />
+
+            </div>
+
+            <label class="perfil-confirmacion">
+
+                <input type="checkbox" name="confirmarEliminacion" [(ngModel)]="confirmarEliminacion" />
+
+                Entiendo las consecuencias y deseo eliminar mi cuenta.
+
+            </label>
+
+            <div class="perfil-acciones">
+
+                <button type="submit" class="btn perfil-boton-peligro" [disabled]="
+                !confirmarEliminacion ||
+                !contrasenaEliminar ||
+                procesando ||
+                !conectado
+              ">
+                    {{ procesando ? 'Procesando...' : 'Confirmar eliminación' }}
+                </button>
+
+                <button type="button" class="btn fit-btn-secondary" [disabled]="procesando"
+                    (click)="cancelarFormularios()">
+                    Cancelar
+                </button>
+
+            </div>
+
+        </form>
+
+        }
+
+    </section>
+
+    }
+
+</main>

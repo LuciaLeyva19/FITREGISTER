@@ -8,7 +8,7 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 
 // Estructura de los datos del usuario.
-interface Usuario {
+export interface Usuario {
   id: number;
   nombre: string;
   apellidos: string;
@@ -45,7 +45,7 @@ export class SessionService {
   // Claves para almacenar los datos de la sesión en el navegador.
   private readonly tokenKey = 'fitregister-token';
   private readonly userKey = 'fitregister-usuario';
-  
+
 
   // Señales que mantienen actualizado el estado de la sesión.
   readonly active = signal(
@@ -138,6 +138,92 @@ export class SessionService {
     );
 
     this.guardarSesion(respuesta);
+  }
+
+  // Consultar los datos actuales del entrenador.
+  async consultarPerfil(): Promise<Usuario> {
+
+    const respuesta = await firstValueFrom(
+      this.http.get<{ usuario: Usuario }>(
+        `${this.apiUrl}/auth/perfil`
+      )
+    );
+
+    this.actualizarUsuarioLocal(respuesta.usuario);
+
+    return respuesta.usuario;
+  }
+
+  // Actualizar la información personal.
+  async editarPerfil(datos: {
+    nombre: string;
+    apellidos: string;
+    correo: string;
+    contrasenaActual?: string;
+  }): Promise<Usuario> {
+
+    const respuesta = await firstValueFrom(
+      this.http.patch<{ usuario: Usuario }>(
+        `${this.apiUrl}/auth/perfil`,
+        datos
+      )
+    );
+
+    this.actualizarUsuarioLocal(respuesta.usuario);
+
+    return respuesta.usuario;
+  }
+
+  // Cambiar la contraseña de la cuenta.
+  async cambiarContrasena(
+    contrasenaActual: string,
+    contrasenaNueva: string
+  ): Promise<void> {
+
+    await firstValueFrom(
+      this.http.patch(
+        `${this.apiUrl}/auth/contrasena`,
+        {
+          contrasenaActual,
+          contrasenaNueva
+        }
+      )
+    );
+  }
+
+  // Solicitar la desactivación de la cuenta.
+  async eliminarCuenta(contrasena: string): Promise<void> {
+
+    await firstValueFrom(
+      this.http.delete(
+        `${this.apiUrl}/auth/cuenta`,
+        {
+          body: { contrasena }
+        }
+      )
+    );
+
+    this.logout();
+  }
+
+  // Actualizar los datos de la sesión local.
+  private actualizarUsuarioLocal(usuario: Usuario): void {
+
+    if (this.obtenerUsuario()?.id !== usuario.id) {
+      throw new Error('La sesión del usuario cambió.');
+    }
+
+    sessionStorage.setItem(
+      this.userKey,
+      JSON.stringify(usuario)
+    );
+
+    this.name.set(usuario.nombre);
+  }
+
+  // Consultar el perfil almacenado durante la sesión.
+  getUsuarioActual(): Usuario | null {
+    return this.obtenerUsuario();
   }
 
   // Elimina los datos almacenados y desactiva la sesión.

@@ -1,0 +1,303 @@
+.pantalla-perfil {
+    max-width: 1250px;
+}
+
+.perfil-resumen {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 24px;
+}
+
+.perfil-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 85px;
+    height: 85px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: #164e48;
+    color: #2dd4bf;
+    font-size: 2rem;
+    font-weight: 700;
+}
+
+.perfil-resumen h2 {
+    font-size: 1.5rem;
+    margin-bottom: 6px;
+}
+
+.perfil-enlace {
+    display: inline-block;
+    margin-top: 10px;
+    color: #2dd4bf;
+    text-decoration: none;
+}
+
+.perfil-enlace:hover {
+    text-decoration: underline;
+}
+
+.perfil-seccion,
+.perfil-peligro {
+    padding: 24px;
+}
+
+.perfil-seccion h2,
+.perfil-peligro h2 {
+    font-size: 1.25rem;
+    margin-bottom: 18px;
+    font-weight: 700;
+}
+
+.perfil-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    margin-bottom: 24px;
+}
+
+.perfil-dato {
+    background: #121b24;
+    border: 1px solid #344353;
+    border-radius: 10px;
+    padding: 16px;
+    overflow-wrap: anywhere;
+}
+
+.perfil-dato span {
+    display: block;
+    color: #9caec2;
+    font-size: 0.9rem;
+    margin-bottom: 8px;
+}
+
+.perfil-dato strong {
+    color: #edf2f7;
+}
+
+.perfil-campo {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.perfil-campo label {
+    color: #e2e8f0;
+    font-weight: 500;
+}
+
+.perfil-campo input {
+    width: 100%;
+    color: #edf2f7;
+    background: #121b24;
+    border: 1px solid #344353;
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.perfil-campo input:focus {
+    outline: 2px solid #2dd4bf;
+}
+
+.perfil-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.perfil-boton {
+    background: #20cdb7;
+    color: #092c29;
+    font-weight: 600;
+    border-radius: 8px;
+    padding: 10px 18px;
+}
+
+.perfil-boton:hover {
+    background: #5eead4;
+    color: #092c29;
+}
+
+.perfil-peligro {
+    border: 1px solid #783b45;
+    background: #241b24;
+}
+
+.perfil-peligro h2 {
+    color: #fca5a5;
+}
+
+.perfil-boton-peligro {
+    background: #fca5a5;
+    color: #450a0a;
+    font-weight: 600;
+    border-radius: 8px;
+    padding: 10px 18px;
+}
+
+.perfil-boton-peligro:hover {
+    background: #ef4444;
+    color: white;
+}
+
+.perfil-advertencia {
+    color: #fca5a5;
+    margin: 16px 0;
+}
+
+.perfil-confirmacion {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 18px;
+    color: #e2e8f0;
+    cursor: pointer;
+}
+
+.perfil-confirmacion input {
+    accent-color: #2dd4bf;
+    margin-top: 4px;
+}
+
+.perfil-mensaje {
+    background: #123237;
+    border: 1px solid #28645d;
+    border-radius: 10px;
+    color: #99e6df;
+    padding: 14px;
+}
+
+.perfil-error {
+    background: #342029;
+    border: 1px solid #783b45;
+    border-radius: 10px;
+    color: #fca5a5;
+    padding: 14px;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+ 
+
+    .perfil-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .perfil-resumen {
+        padding: 18px;
+        gap: 16px;
+    }
+
+    .perfil-avatar {
+        width: 60px;
+        height: 60px;
+        font-size: 1.5rem;
+    }
+
+    .perfil-seccion,
+    .perfil-peligro {
+        padding: 18px;
+    }
+
+    .perfil-boton-seguridad {
+        background: #253240;
+        color: #edf2f7;
+        border: 1px solid #344353;
+        border-radius: 8px;
+        padding: 10px 18px;
+        font-weight: 600;
+        transition: all 0.2s ease;
+    }
+
+    .perfil-boton-seguridad:hover {
+        background: #164e48;
+        border-color: #2dd4bf;
+        color: #5eead4;
+    }
+
+    .opciones-perfil a,
+    .opciones-perfil button {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        padding: 11px 14px;
+        background: transparent;
+        color: #edf2f7;
+        border: none;
+        border-radius: 8px;
+        text-decoration: none;
+        text-align: left;
+        font-size: 0.95rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    /* Mi perfil */
+    .opciones-perfil a:hover,
+    .opciones-perfil a:focus-visible {
+        background: #164e48;
+        color: #5eead4;
+        text-decoration: none;
+    }
+
+    /* Cerrar sesión */
+    .opciones-perfil button:hover,
+    .opciones-perfil button:focus-visible {
+        background: #7f1d1d;
+        color: #fecaca;
+    }
+/* Botón de seguridad */
+
+.btn.perfil-boton-seguridad {
+    background: #253240;
+    color: #edf2f7;
+    border: 1px solid #344353;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-weight: 600;
+    transition: all 0.2s ease;
+}
+
+.btn.perfil-boton-seguridad:hover,
+.btn.perfil-boton-seguridad:focus-visible {
+    background: #164e48;
+    border-color: #2dd4bf;
+    color: #5eead4;
+}
+
+.btn.perfil-boton-seguridad:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Diseño responsivo */
+
+@media (max-width: 768px) {
+
+    .perfil-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .perfil-resumen {
+        padding: 18px;
+        gap: 16px;
+    }
+
+    .perfil-avatar {
+        width: 60px;
+        height: 60px;
+        font-size: 1.5rem;
+    }
+
+    .perfil-seccion,
+    .perfil-peligro {
+        padding: 18px;
+    }
+}

@@ -47,6 +47,11 @@
       {{ datos.fechaVencimiento | date:'dd/MM/yyyy' }}
     </p>
 
+    <div class="fit-aviso-prueba" role="status">
+      Al finalizar tu prueba gratuita, regresarás al Plan Free.
+      No se realizará ningún cobro automático.
+    </div>
+
     }
 
     <div class="row g-3 mt-2">
@@ -116,7 +121,13 @@
 
       <h2>Plan Free</h2>
 
-      <p class="precio-pro">$0</p>
+      <p class="precio-pro">
+        $0 <span class="periodo-precio">MXN / mes</span>
+      </p>
+
+      <p class="descripcion-precio">
+        Gratis para siempre.
+      </p>
 
       <ul>
         <li>Hasta 5 clientes vinculados.</li>
@@ -143,7 +154,11 @@
       <h2>Plan Pro</h2>
 
       <p class="precio-pro">
-        30 días gratis
+        $199 <span class="periodo-precio">MXN / mes</span>
+      </p>
+
+      <p class="descripcion-precio prueba-gratuita">
+        Primeros 30 días gratis.
       </p>
 
       <ul>
@@ -173,8 +188,9 @@
       </button>
 
       <p class="texto-secundario small mt-3">
-        Activación única por entrenador,
-        sin tarjeta ni cobros.
+        Prueba única de 30 días, sin tarjeta ni cobros automáticos.
+        Al finalizar, regresarás al Plan Free.
+        La contratación del Plan Pro estará disponible próximamente.
       </p>
 
       } @else if (suscripcion?.pruebaUtilizada) {

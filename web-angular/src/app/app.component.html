@@ -22,7 +22,7 @@
   <app-notificaciones />
 
   <!-- PERFIL DEL ENTRENADOR -->
-  <details class="menu-perfil">
+  <details class="menu-perfil" #menuPerfil>
     <summary class="perfil">
       <span class="avatar">
         {{ initials }}
@@ -32,9 +32,15 @@
     </summary>
 
     <div class="opciones-perfil">
-      <button type="button" (click)="logout()">
+
+      <a class="opcion-mi-perfil" routerLink="/perfil" (click)="menuPerfil.open = false">
+        Mi perfil
+      </a>
+
+      <button class="opcion-cerrar-sesion" type="button" (click)="logout()">
         Cerrar sesión
       </button>
+
     </div>
   </details>
 
