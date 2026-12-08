@@ -1,21 +1,25 @@
-import { HttpClient } from '@angular/common/http'; // <-- Movido arriba
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
+import { Preferences } from '@capacitor/preferences';
 import { PushNotifications } from '@capacitor/push-notifications';
 
-import { environment } from '../../../environments/environment'; // <-- Separado por línea en blanco
+import { environment } from '../../../environments/environment';
+
+const FCM_TOKEN_KEY = 'fcm_token';
 
 @Injectable({ providedIn: 'root' })
 export class NotificationService {
   private http = inject(HttpClient);
   private router = inject(Router);
   private baseUrl = environment.apiUrl;
-  private currentToken: string | null = null;
+  
+  private iniciado = false;
 
-  // Agregamos : Promise<void>
   async initPush(): Promise<void> {
     if (Capacitor.getPlatform() === 'web') return;
+    if (this.iniciado) return; // Evita duplicar listeners
 
     const perm = await PushNotifications.requestPermissions();
     if (perm.receive !== 'granted') {
@@ -23,11 +27,10 @@ export class NotificationService {
       return;
     }
 
-    await PushNotifications.register();
-
-    PushNotifications.addListener('registration', (token) => {
-      this.currentToken = token.value;
+    // 1. Listeners ANTES de register()
+    PushNotifications.addListener('registration', async (token) => {
       console.log('Token FCM:', token.value);
+      await Preferences.set({ key: FCM_TOKEN_KEY, value: token.value });
       this.enviarTokenAlBackend(token.value);
     });
 
@@ -50,6 +53,11 @@ export class NotificationService {
           break;
       }
     });
+
+    // 2. Register después de los listeners
+    await PushNotifications.register();
+    
+    this.iniciado = true;
   }
 
   private enviarTokenAlBackend(token: string): void {
@@ -62,15 +70,17 @@ export class NotificationService {
     });
   }
 
-  // Agregamos : Promise<void>
   async eliminarToken(): Promise<void> {
-    if (!this.currentToken) return;
+    const { value } = await Preferences.get({ key: FCM_TOKEN_KEY });
+    if (!value) return;
+
     this.http.delete(`${this.baseUrl}/dispositivos`, {
-      body: { token: this.currentToken }
+      body: { token: value }
     }).subscribe({
       next: () => console.log('Token eliminado del backend'),
       error: (err) => console.error('Error al eliminar token:', err)
     });
-    this.currentToken = null;
+    
+    await Preferences.remove({ key: FCM_TOKEN_KEY });
   }
 }

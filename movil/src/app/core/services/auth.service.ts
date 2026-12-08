@@ -6,20 +6,22 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import type { AuthResponse, LoginRequest, RegistroRequest } from '../models/auth.models';
 
-import { NotificationService } from './notification.service'; // <-- 1. Importamos
+import { NotificationService } from './notification.service';
 
 const TOKEN_KEY = 'fr_token';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private http = inject(HttpClient);
-  private notificationService = inject(NotificationService); // <-- 2. Inyectamos
+  private notificationService = inject(NotificationService);
   private base = `${environment.apiUrl}/auth`;
   private token: string | null = null;
 
-  // Lee el token guardado en el teléfono (se usa al abrir la app)
   async cargarSesion(): Promise<void> {
     this.token = (await Preferences.get({ key: TOKEN_KEY })).value;
+    if (this.token) {
+      await this.notificationService.initPush();
+    }
   }
 
   get autenticado(): boolean { return !!this.token; }
@@ -31,10 +33,7 @@ export class AuthService {
       : this.adaptar(await firstValueFrom(this.http.post<unknown>(`${this.base}/login`, this.cuerpoLogin(datos))));
     
     const sesion = await this.iniciarSesion(respuesta);
-    
-    // ✅ 3. Inicializamos las notificaciones push al iniciar sesión
     await this.notificationService.initPush();
-    
     return sesion;
   }
 
@@ -42,19 +41,18 @@ export class AuthService {
     const respuesta = environment.usarMock
       ? await this.simular(datos.correo, datos.nombre)
       : this.adaptar(await firstValueFrom(this.http.post<unknown>(`${this.base}/registro`, this.cuerpoRegistro(datos))));
-    return this.iniciarSesion(respuesta);
+    
+    const sesion = await this.iniciarSesion(respuesta);
+    await this.notificationService.initPush();
+    return sesion;
   }
 
-  // El JWT no se "invalida" en el servidor al salir: basta con olvidarlo en el teléfono
   async logout(): Promise<void> {
-    // ✅ 4. Eliminamos el token de notificaciones antes de cerrar sesión
     await this.notificationService.eliminarToken();
-    
     this.token = null;
     await Preferences.remove({ key: TOKEN_KEY });
   }
 
-  // Esta app es solo para clientes: un entrenador debe usar la PWA
   private async iniciarSesion(r: AuthResponse): Promise<AuthResponse> {
     if (r.usuario.rol !== 'cliente') {
       throw new Error('Esta aplicación es para clientes. Si eres entrenador, entra desde la versión web.');
@@ -64,13 +62,14 @@ export class AuthService {
     return r;
   }
 
-  // ---- ÚNICOS lugares donde se traduce entre la app y la API (ajustar según el paso 2) ----
   private cuerpoLogin(d: LoginRequest) {
     return { correo: d.correo, contrasena: d.contrasena };
   }
+
   private cuerpoRegistro(d: RegistroRequest) {
-    return { nombre: d.nombre, correo: d.correo, contrasena: d.contrasena, rol: d.rol, apellidos: d.apellidos,} ;
+    return { nombre: d.nombre, correo: d.correo, contrasena: d.contrasena, rol: d.rol, apellidos: d.apellidos };
   }
+
   private adaptar(raw: any): AuthResponse {
     return { token: raw.token, usuario: raw.usuario };
   }
