@@ -2,6 +2,7 @@ import { prisma } from "../utils/prisma.js";
 import { ErrorApi } from "../utils/ErrorApi.js";
 import { obtenerEntrenadorId } from "./perfiles.service.js";
 import { crearVinculo } from "./vinculos.service.js";
+import { notificarClientes } from "../utils/push.js";
 
 function clientePublico(cliente, vinculo) {
   const { nombre, apellidos, correo, telefono, fotoUrl } = cliente.usuario;
@@ -102,4 +103,10 @@ export async function desvincularCliente(usuarioId, clienteId) {
       data: { estado: "finalizada" },
     }),
   ]);
+
+  notificarClientes([clienteId], {
+    titulo: "Ya no estás vinculado con tu entrenador",
+    cuerpo: "Si quieres seguir entrenando, pide el código de vinculación a tu nuevo entrenador.",
+    datos: { tipo: "entrenador_desvinculado" },
+  });
 }

@@ -2,6 +2,7 @@ import { prisma } from "../utils/prisma.js";
 import { ErrorApi } from "../utils/ErrorApi.js";
 import { obtenerClienteId, obtenerEntrenadorId } from "./perfiles.service.js";
 import { TIPOS_SOLICITUD } from "../utils/esquemas.js";
+import { notificarClientes, recortar } from "../utils/push.js";
 
 // Las solicitudes del cliente se guardan en la tabla notificaciones (pregunta 3 para Lucía):
 // la misma fila es la notificación que verá el entrenador.
@@ -113,5 +114,11 @@ export async function atenderSolicitud(usuarioId, id, { estado, respuesta }) {
   }
 
   const actualizada = await prisma.notificacion.findUnique({ where: { id }, include: incluirPersonas });
+
+  notificarClientes([actualizada.clienteId], {
+    titulo: estado === "atendida" ? "Tu entrenador respondió tu solicitud" : "Tu entrenador rechazó tu solicitud",
+    cuerpo: recortar(respuesta ?? `Sobre: "${actualizada.mensaje}"`),
+    datos: { tipo: "solicitud_respondida", solicitudId: id, estado },
+  });
   return solicitudPublica(actualizada);
 }

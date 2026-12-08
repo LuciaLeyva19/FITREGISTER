@@ -3,6 +3,7 @@ import { prisma } from "../utils/prisma.js";
 import { generarToken } from "../utils/jwt.js";
 import { ErrorApi } from "../utils/ErrorApi.js";
 import { TIPOS_SOLICITUD } from "../utils/esquemas.js";
+import { notificarClientes } from "../utils/push.js";
 
 // Lo único que sale de la API sobre un usuario. Nunca incluye contrasenaHash
 function usuarioPublico(usuario) {
@@ -91,7 +92,7 @@ export async function obtenerPerfil(id) {
 // ─────────────── Mi cuenta (ambos roles) ───────────────
 
 // El token sigue siendo válido aunque la cuenta se desactive, así que se revisa en cada acción
-async function buscarUsuarioActivo(id) {
+export async function buscarUsuarioActivo(id) {
   const usuario = await prisma.usuario.findUnique({ where: { id } });
   if (!usuario) {
     throw new ErrorApi(404, "Usuario no encontrado");
@@ -160,13 +161,24 @@ export async function desactivarCuenta(usuarioId, { contrasena }) {
 
   const ahora = new Date();
 
-  const resumen = await prisma.$transaction(
+  const resultado = await prisma.$transaction(
     async (tx) => {
       const perfil =
         usuario.rol === "entrenador"
           ? await tx.entrenador.findUnique({ where: { usuarioId }, select: { id: true } })
           : await tx.cliente.findUnique({ where: { usuarioId }, select: { id: true } });
       const dePerfil = usuario.rol === "entrenador" ? { entrenadorId: perfil?.id } : { clienteId: perfil?.id };
+
+      // Para avisarles por push a los clientes de un entrenador que cierra su cuenta
+      const clientesAvisar =
+        perfil && usuario.rol === "entrenador"
+          ? (
+              await tx.vinculo.findMany({
+                where: { entrenadorId: perfil.id, estado: "activo" },
+                select: { clienteId: true },
+              })
+            ).map((v) => v.clienteId)
+          : [];
 
       let vinculosCerrados = 0;
       let rutinasFinalizadas = 0;
@@ -196,14 +208,23 @@ export async function desactivarCuenta(usuarioId, { contrasena }) {
         }
       }
 
+      // Sin sesión ya no debe recibir push en sus celulares
+      await tx.dispositivo.deleteMany({ where: { usuarioId } });
       await tx.usuario.update({ where: { id: usuarioId }, data: { activo: false } });
 
-      return usuario.rol === "entrenador"
-        ? { clientesDesvinculados: vinculosCerrados, rutinasFinalizadas, solicitudesRechazadas }
-        : { entrenadorDesvinculado: vinculosCerrados > 0, rutinasFinalizadas };
+      const resumen =
+        usuario.rol === "entrenador"
+          ? { clientesDesvinculados: vinculosCerrados, rutinasFinalizadas, solicitudesRechazadas }
+          : { entrenadorDesvinculado: vinculosCerrados > 0, rutinasFinalizadas };
+      return { resumen, clientesAvisar };
     },
     { maxWait: 10000, timeout: 20000 }
   );
 
-  return { mensaje: "Cuenta eliminada", resumen };
+  notificarClientes(resultado.clientesAvisar, {
+    titulo: "Tu entrenador cerró su cuenta",
+    cuerpo: "Ya no tienes entrenador vinculado. Tu historial de entrenamientos se conserva.",
+    datos: { tipo: "entrenador_desvinculado" },
+  });
+  return { mensaje: "Cuenta eliminada", resumen: resultado.resumen };
 }

@@ -113,6 +113,7 @@ Llena las variables del `.env`:
 | `CORS_ORIGINS` | Orígenes permitidos, separados por comas (ya vienen en la plantilla: PWA, Ionic `8100`, Angular `4200` y Capacitor) |
 | `ZONA_HORARIA` | `America/Hermosillo`. Se usa para saber qué día es "hoy" en las rutinas |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Credenciales de Cloudinary para las fotos. Te las pasa el responsable de la API por privado |
+| `FIREBASE_SERVICE_ACCOUNT` | Opcional. Cuenta de servicio de Firebase en base64 para mandar notificaciones push. Sin ella la API funciona igual, sin push |
 
 ⚠️ El archivo `.env` nunca se sube a GitHub.
 
@@ -184,6 +185,8 @@ Todas las rutas empiezan con `/api/v1`. Las rutas protegidas necesitan el encabe
 | `POST /solicitudes` | Cliente | Enviar una consulta o solicitud a su entrenador: `{ tipo, mensaje }` |
 | `GET /solicitudes` | Ambos | Cliente: sus solicitudes con estado y respuesta. Entrenador: las de sus clientes (`?estado=pendiente&clienteId=`) |
 | `PATCH /solicitudes/:id` | Entrenador | Atender o rechazar una solicitud pendiente: `{ estado: "atendida" | "rechazada", respuesta? }` |
+| `POST /dispositivos` | Con token | Registrar el celular para notificaciones push: `{ token, plataforma: "android" }` |
+| `DELETE /dispositivos` | Con token | Quitar el celular al cerrar sesión: `{ token }` |
 
 El detalle de cada endpoint (body, respuestas y ejemplos) está en `/api/v1/docs`.
 

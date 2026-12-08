@@ -20,6 +20,7 @@ import cuestionariosRoutes from "./routes/cuestionarios.routes.js";
 import solicitudesRoutes from "./routes/solicitudes.routes.js";
 import suscripcionesRoutes from "./routes/suscripciones.routes.js";
 import notificacionesRoutes from "./routes/notificaciones.routes.js";
+import dispositivosRoutes from "./routes/dispositivos.routes.js";
 
 const app = express();
 
@@ -74,6 +75,7 @@ app.use("/api/v1/cuestionarios", cuestionariosRoutes);
 app.use("/api/v1/solicitudes", solicitudesRoutes);
 app.use("/api/v1/suscripciones", suscripcionesRoutes);
 app.use("/api/v1/notificaciones", notificacionesRoutes);
+app.use("/api/v1/dispositivos", dispositivosRoutes);
 app.get(["/", "/api/v1"], (req, res) => res.redirect("/api/v1/docs"));
 
 // Siempre al final

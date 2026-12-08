@@ -101,10 +101,27 @@ model Usuario {
   creadoEn       DateTime @default(now()) @map("creado_en")
   actualizadoEn  DateTime @updatedAt @map("actualizado_en")
 
-  entrenador Entrenador?
-  cliente    Cliente?
+  entrenador   Entrenador?
+  cliente      Cliente?
+  dispositivos Dispositivo[]
 
   @@map("usuarios")
+}
+
+// Celulares donde el usuario inició sesión, para mandarle notificaciones push (Firebase).
+// Un token es de un solo celular: si otra cuenta inicia sesión en él, el token cambia de dueño.
+model Dispositivo {
+  id            Int      @id @default(autoincrement())
+  usuarioId     Int      @map("usuario_id")
+  token         String   @unique @db.VarChar(512)
+  plataforma    String   @db.VarChar(20)
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId])
+  @@map("dispositivos")
 }
 
 model Entrenador {

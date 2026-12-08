@@ -14,3 +14,7 @@ skills-lock.json
 
 # Reportes de pruebas
 coverage/
+
+# Credenciales de Firebase (cuenta de servicio): nunca al repo
+*firebase-adminsdk*.json
+firebase-cuenta-servicio*.json

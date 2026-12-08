@@ -1,5 +1,6 @@
 import { prisma } from "../utils/prisma.js";
 import { ErrorApi } from "../utils/ErrorApi.js";
+import { notificarClientes } from "../utils/push.js";
 import { obtenerEntrenadorId, obtenerClienteId } from "./perfiles.service.js";
 import { verificarClienteVinculado } from "./clientes.service.js";
 import {
@@ -189,6 +190,11 @@ export async function crearRutina(usuarioId, datos) {
       });
     }, OPCIONES_TRANSACCION);
 
+    notificarClientes([rutina.clienteId], {
+      titulo: "Tienes una rutina nueva",
+      cuerpo: `Tu entrenador te asignó "${rutina.nombre}"`,
+      datos: { tipo: "rutina_asignada", rutinaId: rutina.id },
+    });
     return { rutina: rutinaDetalle(rutina), creada: true };
   } catch (err) {
     // Dos envíos simultáneos con el mismo operacionId: el segundo choca con el índice único,
@@ -256,6 +262,14 @@ export async function editarRutina(usuarioId, id, datos) {
     return tx.rutina.update({ where: { id }, data: generales, include: incluirDetalle });
   }, OPCIONES_TRANSACCION);
 
+  // Solo se avisa si es la rutina que el cliente está siguiendo
+  if (rutina.estado === "activa") {
+    notificarClientes([rutina.clienteId], {
+      titulo: "Tu rutina cambió",
+      cuerpo: `Tu entrenador hizo cambios en "${rutina.nombre}"`,
+      datos: { tipo: "rutina_actualizada", rutinaId: rutina.id },
+    });
+  }
   return rutinaDetalle(rutina);
 }
 

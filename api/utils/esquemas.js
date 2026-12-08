@@ -69,6 +69,23 @@ export const cambiarContrasenaSchema = z
 
 export const eliminarCuentaSchema = z.object({ contrasena: contrasenaActual });
 
+// ─────────────── Dispositivos (push) ───────────────
+
+// Token de Firebase Cloud Messaging del celular
+const tokenPush = z
+  .string({ error: "El token es obligatorio" })
+  .trim()
+  .min(20, "El token no es válido")
+  .max(512, "El token no es válido")
+  .regex(/^[A-Za-z0-9_:.-]+$/, "El token no es válido");
+
+export const dispositivoSchema = z.object({
+  token: tokenPush,
+  plataforma: z.enum(["android", "ios", "web"], { error: "La plataforma debe ser 'android', 'ios' o 'web'" }),
+});
+
+export const eliminarDispositivoSchema = z.object({ token: tokenPush });
+
 // ─────────────── Comunes ───────────────
 
 const idPositivo = (campo) =>

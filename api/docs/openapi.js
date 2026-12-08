@@ -539,6 +539,14 @@ export const especificacion = {
       description: "Datos de la cuenta del usuario autenticado (entrenador o cliente): editar, cambiar contraseña y eliminarla.",
     },
     {
+      name: "Notificaciones push",
+      description:
+        "La app móvil registra el token de Firebase (FCM) del celular para recibir notificaciones push. " +
+        "El cliente recibe una push cuando su entrenador le asigna o edita la rutina activa (`rutina_asignada`, `rutina_actualizada`), " +
+        "atiende o rechaza una solicitud (`solicitud_respondida`), o lo desvincula o cierra su cuenta (`entrenador_desvinculado`). " +
+        "El tipo llega en `data.tipo`, junto con `rutinaId` o `solicitudId` cuando aplica (todos los valores de `data` son texto).",
+    },
+    {
       name: "Vinculación",
       description:
         "Código del entrenador y vinculación del cliente con ese código. " +
@@ -900,6 +908,73 @@ export const especificacion = {
             errores: [{ campo: "contrasena", mensaje: "La contraseña es incorrecta" }],
           }),
           401: respuestaError("Sin token o cuenta ya desactivada", { mensaje: "Cuenta desactivada" }),
+        },
+      },
+    },
+
+    // ─────────────── Notificaciones push ───────────────
+
+    "/dispositivos": {
+      post: {
+        tags: ["Notificaciones push"],
+        summary: "Registrar el celular para recibir push",
+        description:
+          "Se llama al iniciar sesión y cada vez que Firebase entregue un token nuevo. Si el token ya estaba con otra cuenta " +
+          "(otra persona inició sesión en ese celular), pasa a la cuenta actual. Responde 201 si es nuevo y 200 si ya existía.",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["token", "plataforma"],
+                properties: {
+                  token: { type: "string", minLength: 20, maxLength: 512, description: "Token FCM del celular" },
+                  plataforma: { type: "string", enum: ["android", "ios", "web"] },
+                },
+              },
+              example: { token: "eXaMpLe:APA91bH...", plataforma: "android" },
+            },
+          },
+        },
+        responses: {
+          201: {
+            description: "Celular registrado",
+            content: { "application/json": { example: { dispositivo: { id: 4, plataforma: "android", registradoEn: "2026-12-08T18:00:00.000Z" } } } },
+          },
+          200: { description: "El token ya estaba registrado (se actualizó su dueño o plataforma)" },
+          400: error400,
+          401: respuestaError("Sin token o cuenta desactivada", { mensaje: "Token requerido" }),
+        },
+      },
+      delete: {
+        tags: ["Notificaciones push"],
+        summary: "Quitar el celular (al cerrar sesión)",
+        description: "Solo borra el token si es de la cuenta. Si no existe responde 200 con `eliminado: false`.",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["token"],
+                properties: {
+                  token: { type: "string", minLength: 20, maxLength: 512, description: "Token FCM del celular" },
+                },
+              },
+              example: { token: "eXaMpLe:APA91bH..." },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Listo",
+            content: { "application/json": { example: { mensaje: "Dispositivo eliminado", eliminado: true } } },
+          },
+          400: error400,
+          401: respuestaError("Sin token", { mensaje: "Token requerido" }),
         },
       },
     },
