@@ -7,6 +7,7 @@
     "dev": "tsx watch --import ./telemetria.js server.js",
     "start": "tsx --import ./telemetria.js server.js",
     "seed": "tsx prisma/seed.js",
+    "push:prueba": "tsx scripts/probar-push.js",
     "postinstall": "prisma generate",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
