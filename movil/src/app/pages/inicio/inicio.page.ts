@@ -1,5 +1,4 @@
 import { HttpClient } from '@angular/common/http';
-import type { OnInit } from '@angular/core';
 import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -56,7 +55,7 @@ import { FrHeroComponent } from '../../shared/fr-hero';
     }
   </ion-content>`,
 })
-export class InicioPage implements OnInit {
+export class InicioPage {
   private http = inject(HttpClient);
   private baseUrl = environment.apiUrl;
 
@@ -74,12 +73,9 @@ export class InicioPage implements OnInit {
       .subscribe(() => this.cargarRutina());
   }
 
-  ngOnInit(): void {
-    this.cargarPerfil();
-  }
-
-  // Ionic deja las pestañas vivas (ngOnInit corre una sola vez): la rutina se recarga cada vez que se entra
+  // Ionic deja las pestañas vivas (ngOnInit corre una sola vez): perfil y rutina se recargan cada vez que se entra
   ionViewWillEnter(): void {
+    this.cargarPerfil();
     this.cargarRutina();
   }
 

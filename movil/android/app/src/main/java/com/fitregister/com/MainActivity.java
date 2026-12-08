@@ -1,4 +1,4 @@
-package io.ionic.starter;
+package com.fitregister.com;
 
 import com.getcapacitor.BridgeActivity;
 

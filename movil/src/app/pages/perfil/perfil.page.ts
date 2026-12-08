@@ -1,5 +1,4 @@
 import { HttpClient } from '@angular/common/http';
-import type { OnInit } from '@angular/core';
 import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { IonButton, IonCard, IonCardContent, IonContent, IonHeader, IonItem, IonLabel, IonList, IonTitle, IonToolbar } from '@ionic/angular';
@@ -52,7 +51,7 @@ import { FrHeroComponent } from '../../shared/fr-hero';
     <ion-button expand="block" fill="outline" (click)="salir()">Cerrar sesión</ion-button>
   </ion-content>`,
 })
-export class PerfilPage implements OnInit {
+export class PerfilPage {
   private http = inject(HttpClient);
   private auth = inject(AuthService);
   private router = inject(Router);
@@ -66,7 +65,9 @@ export class PerfilPage implements OnInit {
     return (p.nombre[0] + (p.apellidos ? p.apellidos[0] : '')).toUpperCase();
   }
 
-  ngOnInit(): void {
+  // Ionic deja las pestañas vivas (ngOnInit corre una sola vez): se recarga cada vez que se entra,
+  // así se ve el entrenador recién vinculado sin cerrar sesión
+  ionViewWillEnter(): void {
     this.cargarPerfil();
   }
 
