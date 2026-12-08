@@ -11,3 +11,6 @@ node_modules
 .claude/
 .windsurf/
 skills-lock.json
+
+# Reportes de pruebas
+coverage/

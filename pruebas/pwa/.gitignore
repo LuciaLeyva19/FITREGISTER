@@ -1,0 +1,4 @@
+node_modules/
+reporte*/
+test-results/
+.cuentas.json

@@ -4,15 +4,28 @@
   "description": "",
   "main": "server.js",
   "scripts": {
-    "dev": "tsx watch server.js",
-    "start": "tsx server.js",
-    "postinstall": "prisma generate"
+    "dev": "tsx watch --import ./telemetria.js server.js",
+    "start": "tsx --import ./telemetria.js server.js",
+    "seed": "tsx prisma/seed.js",
+    "postinstall": "prisma generate",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/api-logs": "^0.223.0",
+    "@opentelemetry/auto-instrumentations-node": "^0.84.1",
+    "@opentelemetry/exporter-logs-otlp-proto": "^0.302.0",
+    "@opentelemetry/exporter-metrics-otlp-proto": "^0.302.0",
+    "@opentelemetry/exporter-trace-otlp-proto": "^0.302.0",
+    "@opentelemetry/instrumentation": "^0.302.0",
+    "@opentelemetry/sdk-logs": "^3.1.2",
+    "@opentelemetry/sdk-metrics": "^3.1.2",
+    "@opentelemetry/sdk-node": "^0.302.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@scalar/express-api-reference": "^0.10.43",
@@ -24,10 +37,15 @@
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
     "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "^4.1.12",
     "prisma": "^7.10.1",
-    "tsx": "^4.23.15"
+    "supertest": "^7.3.2",
+    "tsx": "^4.23.15",
+    "vitest": "^4.1.12"
   }
 }

@@ -71,6 +71,7 @@ enum TipoNotificacion {
   consulta
   sesion_completada
   nuevo_cliente
+  cuestionario_completado
   plan_por_vencer
   plan_vencido
 
@@ -211,6 +212,8 @@ model Rutina {
   fechaInicio   DateTime     @map("fecha_inicio") @db.Date
   fechaFin      DateTime?    @map("fecha_fin") @db.Date
   estado        EstadoRutina @default(activa)
+  // Identificador que genera la app al crear (idempotencia): reintentar con el mismo no duplica
+  operacionId   String?      @map("operacion_id") @db.VarChar(100)
   creadoEn      DateTime     @default(now()) @map("creado_en")
   actualizadoEn DateTime     @updatedAt @map("actualizado_en")
 
@@ -220,6 +223,7 @@ model Rutina {
   dias       RutinaDia[]
   sesiones   Sesion[]
 
+  @@unique([entrenadorId, operacionId])
   @@index([clienteId, estado])
   @@index([entrenadorId])
   @@map("rutinas")
@@ -385,6 +389,9 @@ model Notificacion {
   mensaje        String           @db.Text
   leida          Boolean          @default(false)
   estadoAtencion EstadoAtencion   @default(pendiente) @map("estado_atencion")
+  // Solo en solicitudes: lo que contestó el entrenador y cuándo la atendió o rechazó
+  respuesta      String?          @db.Text
+  atendidaEn     DateTime?        @map("atendida_en")
   creadaEn       DateTime         @default(now()) @map("creada_en")
 
   entrenador  Entrenador   @relation(fields: [entrenadorId], references: [id], onDelete: Cascade)
@@ -392,5 +399,6 @@ model Notificacion {
   suscripcion Suscripcion? @relation(fields: [suscripcionId], references: [id], onDelete: SetNull)
 
   @@index([entrenadorId, leida])
+  @@index([clienteId, tipo])
   @@map("notificaciones")
 }

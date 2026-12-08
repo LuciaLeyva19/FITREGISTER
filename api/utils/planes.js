@@ -4,3 +4,6 @@ export const LIMITES_FREE = {
   ejerciciosPersonalizados: 10,
   diasHistorial: 30,
 };
+
+// Prueba gratuita de Pro: una sola vez por entrenador, sin cobro
+export const DIAS_PRUEBA_PRO = 30;

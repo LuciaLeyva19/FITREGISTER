@@ -122,13 +122,21 @@ Levanta el servidor:
 npm run dev
 ```
 
-La base es compartida, así que **las migraciones solo las maneja el responsable de la API**: no corras `prisma migrate` por tu cuenta. Si necesitas un cambio en las tablas o que se carguen o borren datos, pídeselo a él.
+La base es compartida, así que **las migraciones solo las maneja el responsable de la API**: no corras `prisma migrate` por tu cuenta. Si necesitas un cambio en las tablas o que se carguen o borren datos, pídeselo a él. El catálogo general de ejercicios (30, visibles para todos los entrenadores) ya está cargado; se recarga con `npm run seed` sin duplicar.
 
 `npm run dev` usa `tsx watch`, que reinicia el servidor cada vez que guardas un archivo. Si cambias el `.env` o el schema, reinícialo a mano.
 
 ### Comprobar que funciona
-- Estado: http://localhost:4000/api/v1/salud debe responder `{ "estado": "ok", "baseDeDatos": "conectada" }`.
-- Documentación interactiva (Scalar): http://localhost:4000/api/v1/docs. Ahí se pueden probar todos los endpoints desde el navegador.
+**API desplegada (Render):** https://fitregister-emau.onrender.com/api/v1. La PWA y la app móvil deben usar esta dirección; no hace falta levantar la API en tu computadora para usarla.
+
+| | Desplegada | Local (`npm run dev`) |
+|---|---|---|
+| Estado | https://fitregister-emau.onrender.com/api/v1/salud | http://localhost:4000/api/v1/salud |
+| Documentación (Scalar) | https://fitregister-emau.onrender.com/api/v1/docs | http://localhost:4000/api/v1/docs |
+
+`/salud` debe responder `{ "estado": "ok", "baseDeDatos": "conectada" }`. En Scalar se pueden probar todos los endpoints desde el navegador.
+
+El plan gratuito de Render apaga el servidor cuando no se usa: la **primera** petición después de un rato puede tardar hasta un minuto en responder.
 
 ### Endpoints
 Todas las rutas empiezan con `/api/v1`. Las rutas protegidas necesitan el encabezado `Authorization: Bearer <token>`.
@@ -139,6 +147,9 @@ Todas las rutas empiezan con `/api/v1`. Las rutas protegidas necesitan el encabe
 | `POST /auth/registro` | Público | Crear cuenta: `{ nombre, apellidos, correo, contrasena, rol }` |
 | `POST /auth/login` | Público | Iniciar sesión: `{ correo, contrasena }` |
 | `GET /auth/perfil` | Con token | Datos del usuario autenticado (el cliente también recibe su entrenador y su objetivo/experiencia) |
+| `PATCH /auth/perfil` | Con token | Editar nombre, apellidos o correo (el correo pide `contrasenaActual`) |
+| `PATCH /auth/contrasena` | Con token | Cambiar contraseña: `{ contrasenaActual, contrasenaNueva }` |
+| `DELETE /auth/cuenta` | Con token | Eliminar la cuenta con `{ contrasena }`: se desactiva, se cierran vínculos y rutinas activas, y el historial se conserva |
 | `GET /vinculos/codigo` | Entrenador | Ver su código de vinculación |
 | `POST /vinculos/codigo` | Entrenador | Generar un código nuevo |
 | `POST /vinculos` | Cliente | Vincularse con un entrenador: `{ codigo }` |
@@ -165,8 +176,14 @@ Todas las rutas empiezan con `/api/v1`. Las rutas protegidas necesitan el encabe
 | `GET /sesiones/semana-actual` | Cliente | Calendario de la semana: cada día con su estado (completada, pendiente o descanso) |
 | `POST /cuestionarios` | Cliente | Llenar o actualizar su cuestionario inicial |
 | `GET /cuestionarios/mi-cuestionario` | Cliente | Ver su cuestionario |
+| `GET /notificaciones` | Entrenador | Sus notificaciones y cuántas no ha leído (`?soloNoLeidas=true&limite=20`) |
+| `PATCH /notificaciones/:id/leer` | Entrenador | Marcar una notificación como leída |
+| `PATCH /notificaciones/leer-todas` | Entrenador | Marcar todas como leídas |
+| `GET /suscripciones/actual` | Entrenador | Su plan (FREE o PRO), vencimiento y uso de los límites |
+| `POST /suscripciones/activar-pro` | Entrenador | Activar la prueba gratuita de Pro (30 días, una sola vez, sin cobro) |
 | `POST /solicitudes` | Cliente | Enviar una consulta o solicitud a su entrenador: `{ tipo, mensaje }` |
-| `GET /solicitudes` | Cliente | Ver sus solicitudes enviadas y su estado |
+| `GET /solicitudes` | Ambos | Cliente: sus solicitudes con estado y respuesta. Entrenador: las de sus clientes (`?estado=pendiente&clienteId=`) |
+| `PATCH /solicitudes/:id` | Entrenador | Atender o rechazar una solicitud pendiente: `{ estado: "atendida" | "rechazada", respuesta? }` |
 
 El detalle de cada endpoint (body, respuestas y ejemplos) está en `/api/v1/docs`.
 

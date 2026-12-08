@@ -115,6 +115,94 @@ const ejemploSesionHistorial = {
   ],
 };
 
+const tiposNotificacion = [
+  "nuevo_cliente",
+  "cuestionario_completado",
+  "sesion_completada",
+  "solicitud_cambio_ejercicio",
+  "solicitud_nueva_rutina",
+  "consulta",
+  "plan_por_vencer",
+  "plan_vencido",
+];
+
+const notificacion = {
+  type: "object",
+  properties: {
+    id: { type: "integer", example: 15 },
+    tipo: { type: "string", enum: tiposNotificacion },
+    titulo: { type: "string", example: "Entrenamiento registrado", description: "Sale del tipo" },
+    mensaje: { type: "string", example: "Luis Pérez registró su entrenamiento \"Pierna\" (8 series)" },
+    fecha: { type: "string", format: "date-time" },
+    leida: { type: "boolean" },
+    estadoAtencion: { type: "string", enum: ["pendiente", "atendida", "rechazada"], description: "Solo tiene sentido en solicitudes y consultas" },
+    clienteId: { type: ["integer", "null"] },
+    cliente: {
+      oneOf: [
+        { type: "object", properties: { id: { type: "integer" }, nombre: { type: "string" }, apellidos: { type: "string" } } },
+        { type: "null" },
+      ],
+    },
+  },
+};
+
+const ejemploNotificacion = {
+  id: 15,
+  tipo: "sesion_completada",
+  titulo: "Entrenamiento registrado",
+  mensaje: "Luis Pérez registró su entrenamiento \"Pierna\" (8 series)",
+  fecha: "2026-12-04T19:20:00.000Z",
+  leida: false,
+  estadoAtencion: "pendiente",
+  clienteId: 3,
+  cliente: { id: 3, nombre: "Luis", apellidos: "Pérez" },
+};
+
+const limiteUso = (descripcion) => ({
+  type: "object",
+  description: descripcion,
+  properties: {
+    usados: { type: "integer" },
+    maximo: { type: ["integer", "null"], description: "null = sin límite (Pro)" },
+  },
+});
+
+const suscripcion = {
+  type: "object",
+  properties: {
+    plan: { type: "string", enum: ["FREE", "PRO"], description: "Plan vigente" },
+    estado: { type: "string", enum: ["activa", "vencida"], description: "`vencida` cuando terminó un Pro (ya está en FREE)" },
+    fechaInicio: { type: ["string", "null"], format: "date-time", description: "null si nunca ha activado nada" },
+    fechaVencimiento: { type: ["string", "null"], format: "date-time", description: "Cuándo vence (o venció) el Pro" },
+    diasRestantes: { type: ["integer", "null"], description: "Solo con Pro activo" },
+    pruebaUtilizada: { type: "boolean", description: "La prueba gratuita solo se puede usar una vez" },
+    puedeActivarPrueba: { type: "boolean", description: "Para mostrar u ocultar el botón de activar Pro" },
+    limites: {
+      type: "object",
+      properties: {
+        clientes: limiteUso("Clientes vinculados"),
+        ejerciciosPersonalizados: limiteUso("Ejercicios propios no archivados"),
+        diasHistorial: { type: ["integer", "null"], description: "30 en FREE; null = completo" },
+      },
+    },
+  },
+};
+
+const ejemploSuscripcionFree = {
+  plan: "FREE",
+  estado: "activa",
+  fechaInicio: null,
+  fechaVencimiento: null,
+  diasRestantes: null,
+  pruebaUtilizada: false,
+  puedeActivarPrueba: true,
+  limites: {
+    clientes: { usados: 3, maximo: 5 },
+    ejerciciosPersonalizados: { usados: 7, maximo: 10 },
+    diasHistorial: 30,
+  },
+};
+
 const tiposSolicitud = ["solicitud_cambio_ejercicio", "solicitud_nueva_rutina", "consulta"];
 
 const solicitud = {
@@ -124,10 +212,21 @@ const solicitud = {
     tipo: { type: "string", enum: tiposSolicitud },
     mensaje: { type: "string", example: "Hola, tengo una duda con la sentadilla" },
     estadoAtencion: { type: "string", enum: ["pendiente", "atendida", "rechazada"] },
+    respuesta: {
+      type: ["string", "null"],
+      description: "Lo que contestó el entrenador al atenderla o rechazarla (null si no contestó o sigue pendiente)",
+      example: "Cambié la sentadilla por prensa en tu rutina",
+    },
+    atendidaEn: { type: ["string", "null"], format: "date-time", description: "Cuándo la atendió o rechazó" },
     leida: { type: "boolean", description: "Si el entrenador ya la vio" },
     creadaEn: { type: "string", format: "date-time" },
     entrenador: {
       type: "object",
+      properties: { id: { type: "integer" }, nombre: { type: "string" }, apellidos: { type: "string" } },
+    },
+    cliente: {
+      type: ["object", "null"],
+      description: "Quién la envió (null si el cliente borró su cuenta)",
       properties: { id: { type: "integer" }, nombre: { type: "string" }, apellidos: { type: "string" } },
     },
   },
@@ -316,6 +415,11 @@ const rutinaResumen = {
     fechaInicio: { type: "string", format: "date" },
     fechaFin: { type: ["string", "null"], format: "date" },
     estado: { type: "string", enum: ["activa", "finalizada", "archivada"] },
+    operacionId: {
+      type: ["string", "null"],
+      description: "El que mandó la app al crearla (null si no mandó)",
+      example: "3f2b8c1e-7a4d-4e2b-9c11-5d0f6a8b2e47",
+    },
     cliente: {
       type: "object",
       properties: {
@@ -352,6 +456,7 @@ const rutinaDia = {
               id: { type: "integer" },
               nombre: { type: "string" },
               grupoMuscular: { type: "string" },
+              instrucciones: { type: ["string", "null"] },
               imagenUrl: { type: ["string", "null"] },
             },
           },
@@ -430,6 +535,10 @@ export const especificacion = {
     { name: "Salud", description: "Estado del servidor" },
     { name: "Autenticación", description: "Registro, inicio de sesión y perfil" },
     {
+      name: "Mi cuenta",
+      description: "Datos de la cuenta del usuario autenticado (entrenador o cliente): editar, cambiar contraseña y eliminarla.",
+    },
+    {
       name: "Vinculación",
       description:
         "Código del entrenador y vinculación del cliente con ese código. " +
@@ -470,7 +579,22 @@ export const especificacion = {
     },
     {
       name: "Solicitudes",
-      description: "Consultas y solicitudes que el cliente le manda a su entrenador (cambio de ejercicio, nueva rutina o duda).",
+      description:
+        "Consultas y solicitudes que el cliente le manda a su entrenador (cambio de ejercicio, nueva rutina o duda). " +
+        "El entrenador las revisa y las pasa de `pendiente` a `atendida` o `rechazada`, con una respuesta opcional que ve el cliente.",
+    },
+    {
+      name: "Notificaciones",
+      description:
+        "Campanita del entrenador en la PWA (sin push). Se generan solas cuando un cliente se vincula con el código " +
+        "(`nuevo_cliente`), llena o actualiza su cuestionario (`cuestionario_completado`), registra un entrenamiento " +
+        "(`sesion_completada`) o manda una solicitud o consulta.",
+    },
+    {
+      name: "Suscripciones",
+      description:
+        "Plan del entrenador. FREE: 5 clientes, 10 ejercicios personalizados y 30 días de historial. " +
+        "PRO: sin límites. La prueba de Pro dura 30 días, es gratis y se puede usar una sola vez; al vencer vuelve a FREE sin borrar datos.",
     },
   ],
   components: {
@@ -482,6 +606,8 @@ export const especificacion = {
       PerfilCliente: perfilCliente,
       Solicitud: solicitud,
       SesionHistorial: sesionHistorial,
+      Suscripcion: suscripcion,
+      Notificacion: notificacion,
       Error: error,
       Cliente: cliente,
       EntrenadorVinculado: entrenadorVinculado,
@@ -638,8 +764,142 @@ export const especificacion = {
               },
             },
           },
-          401: respuestaError("Sin token o token inválido", { mensaje: "Token requerido" }),
+          401: respuestaError("Sin token, token inválido o cuenta desactivada", { mensaje: "Cuenta desactivada" }),
           404: respuestaError("El usuario ya no existe", { mensaje: "Usuario no encontrado" }),
+        },
+      },
+      patch: {
+        tags: ["Mi cuenta"],
+        summary: "Editar nombre, apellidos o correo",
+        description:
+          "Solo cambian los campos que se manden (al menos uno). Para cambiar el **correo** hay que mandar " +
+          "`contrasenaActual`. Responde el perfil actualizado, igual que `GET /auth/perfil`. El token no cambia.",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  nombre: { type: "string", minLength: 2, maxLength: 100 },
+                  apellidos: { type: "string", minLength: 2, maxLength: 100 },
+                  correo: { type: "string", format: "email" },
+                  contrasenaActual: { type: "string", description: "Obligatoria solo si cambia el correo" },
+                },
+              },
+              examples: {
+                nombre: { summary: "Cambiar nombre", value: { nombre: "Carlos", apellidos: "Ruiz López" } },
+                correo: { summary: "Cambiar correo", value: { correo: "carlos.nuevo@correo.com", contrasenaActual: "Segura123" } },
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Perfil actualizado",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    usuario: { oneOf: [{ $ref: "#/components/schemas/PerfilCliente" }, { $ref: "#/components/schemas/Usuario" }] },
+                  },
+                },
+              },
+            },
+          },
+          400: respuestaError("Datos inválidos, falta la contraseña o es incorrecta", {
+            mensaje: "La contraseña es incorrecta",
+            errores: [{ campo: "contrasenaActual", mensaje: "La contraseña es incorrecta" }],
+          }),
+          401: respuestaError("Sin token o cuenta desactivada", { mensaje: "Cuenta desactivada" }),
+          409: respuestaError("El correo ya lo usa otra cuenta", { mensaje: "El correo ya está registrado" }),
+        },
+      },
+    },
+
+    "/auth/contrasena": {
+      patch: {
+        tags: ["Mi cuenta"],
+        summary: "Cambiar contraseña",
+        description: "Pide la contraseña actual. La nueva sigue las reglas del registro (8 a 72 caracteres) y debe ser distinta.",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["contrasenaActual", "contrasenaNueva"],
+                properties: {
+                  contrasenaActual: { type: "string" },
+                  contrasenaNueva: { type: "string", minLength: 8, maxLength: 72 },
+                },
+              },
+              example: { contrasenaActual: "Segura123", contrasenaNueva: "OtraSegura456" },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Contraseña cambiada",
+            content: { "application/json": { example: { mensaje: "Contraseña actualizada" } } },
+          },
+          400: respuestaError("Datos inválidos o contraseña actual incorrecta", {
+            mensaje: "La contraseña es incorrecta",
+            errores: [{ campo: "contrasenaActual", mensaje: "La contraseña es incorrecta" }],
+          }),
+          401: respuestaError("Sin token o cuenta desactivada", { mensaje: "Cuenta desactivada" }),
+        },
+      },
+    },
+
+    "/auth/cuenta": {
+      delete: {
+        tags: ["Mi cuenta"],
+        summary: "Eliminar (desactivar) la cuenta",
+        description:
+          "Pide la contraseña como confirmación. La cuenta se **desactiva**, no se borra: ya no puede iniciar sesión " +
+          "(403) y su token deja de servir (401 \"Cuenta desactivada\"). El correo sigue ocupado.\n\n" +
+          "**Entrenador:** sus clientes quedan desvinculados (pueden unirse a otro entrenador), sus rutinas activas pasan a " +
+          "`finalizada`, sus solicitudes pendientes se rechazan con la respuesta \"Tu entrenador cerró su cuenta\" y su código " +
+          "de vinculación deja de funcionar.\n\n" +
+          "**Cliente:** se desvincula de su entrenador y su rutina activa pasa a `finalizada`.\n\n" +
+          "En ambos casos **el historial de entrenamientos se conserva**: el cliente lo sigue viendo en `GET /sesiones`.",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { type: "object", required: ["contrasena"], properties: { contrasena: { type: "string" } } },
+              example: { contrasena: "Segura123" },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Cuenta desactivada",
+            content: {
+              "application/json": {
+                examples: {
+                  entrenador: {
+                    summary: "Entrenador",
+                    value: { mensaje: "Cuenta eliminada", resumen: { clientesDesvinculados: 3, rutinasFinalizadas: 2, solicitudesRechazadas: 1 } },
+                  },
+                  cliente: {
+                    summary: "Cliente",
+                    value: { mensaje: "Cuenta eliminada", resumen: { entrenadorDesvinculado: true, rutinasFinalizadas: 1 } },
+                  },
+                },
+              },
+            },
+          },
+          400: respuestaError("Falta la contraseña o es incorrecta", {
+            mensaje: "La contraseña es incorrecta",
+            errores: [{ campo: "contrasena", mensaje: "La contraseña es incorrecta" }],
+          }),
+          401: respuestaError("Sin token o cuenta ya desactivada", { mensaje: "Cuenta desactivada" }),
         },
       },
     },
@@ -1002,7 +1262,14 @@ export const especificacion = {
         summary: "Asignar una rutina (con sus ejercicios) a un cliente (entrenador)",
         description:
           "El cliente debe estar vinculado. Si ya tenía una rutina activa, esa pasa a `finalizada` " +
-          "(su historial se conserva) y la nueva queda `activa`.",
+          "(su historial se conserva) y la nueva queda `activa`.\n\n" +
+          "**Reintentos sin duplicar (`operacionId`):** la app genera un identificador único por rutina " +
+          "(p. ej. `crypto.randomUUID()`), lo guarda junto a la rutina pendiente y lo manda igual en cada " +
+          "reintento. Si ya existe una rutina tuya con ese `operacionId` no se crea otra: se responde " +
+          "**200** con la rutina guardada (aunque después se haya finalizado o archivado). Si es nueva, " +
+          "**201**. Dos envíos simultáneos con el mismo `operacionId` también terminan en una sola rutina. " +
+          "Es opcional; sin él cada envío crea una rutina.\n\n" +
+          "Si la base tarda demasiado se responde **503** y no se guarda nada: se puede reintentar con el mismo `operacionId`.",
         security: conToken,
         requestBody: {
           required: true,
@@ -1011,10 +1278,21 @@ export const especificacion = {
               schema: {
                 type: "object",
                 required: ["clienteId", "nombre", "fechaInicio", "dias"],
-                properties: { clienteId: { type: "integer", minimum: 1 }, ...camposRutinaEntrada },
+                properties: {
+                  clienteId: { type: "integer", minimum: 1 },
+                  operacionId: {
+                    type: "string",
+                    minLength: 8,
+                    maxLength: 100,
+                    pattern: "^[A-Za-z0-9_:.-]+$",
+                    description: "Opcional. Identificador de la operación para reintentos seguros (UUID recomendado)",
+                  },
+                  ...camposRutinaEntrada,
+                },
               },
               example: {
                 clienteId: 3,
+                operacionId: "3f2b8c1e-7a4d-4e2b-9c11-5d0f6a8b2e47",
                 nombre: "Fuerza - Diciembre",
                 fechaInicio: "2026-12-01",
                 fechaFin: "2026-12-31",
@@ -1024,11 +1302,21 @@ export const especificacion = {
           },
         },
         responses: {
+          200: respuestaOk(
+            "Ya existía una rutina con ese operacionId (reintento): se regresa sin duplicar",
+            { type: "object", properties: { rutina: ref("RutinaDetalle") } }
+          ),
           201: respuestaOk("Rutina asignada", { type: "object", properties: { rutina: ref("RutinaDetalle") } }),
           400: respuestaError("Datos inválidos o ejercicios no disponibles", { mensaje: "Ejercicios no disponibles: 9" }),
           401: error401,
           403: error403Rol,
           404: respuestaError("El cliente no está vinculado contigo", { mensaje: "Cliente no encontrado" }),
+          409: respuestaError("El operacionId ya se usó para la rutina de otro cliente", {
+            mensaje: "Ese operacionId ya se usó para la rutina de otro cliente",
+          }),
+          503: respuestaError("La base tardó en responder; no se guardó nada", {
+            mensaje: "La base de datos tardó en responder; no se guardó nada, intenta de nuevo",
+          }),
         },
       },
     },
@@ -1367,6 +1655,121 @@ export const especificacion = {
       },
     },
 
+    // ─────────────── Notificaciones ───────────────
+
+    "/notificaciones": {
+      get: {
+        tags: ["Notificaciones"],
+        summary: "Mis notificaciones (entrenador)",
+        description: "De la más reciente a la más vieja (máximo `limite`, 50 por defecto). `noLeidas` es el número para la campanita.",
+        security: conToken,
+        parameters: [
+          { name: "soloNoLeidas", in: "query", required: false, schema: { type: "string", enum: ["true", "false"] } },
+          { name: "limite", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } },
+        ],
+        responses: {
+          200: respuestaOk(
+            "Lista",
+            {
+              type: "object",
+              properties: {
+                noLeidas: { type: "integer", description: "Total sin leer (sin importar el límite)" },
+                notificaciones: { type: "array", items: ref("Notificacion") },
+              },
+            },
+            { noLeidas: 1, notificaciones: [ejemploNotificacion] }
+          ),
+          400: error400,
+          401: error401,
+          403: error403Rol,
+        },
+      },
+    },
+
+    "/notificaciones/{id}/leer": {
+      patch: {
+        tags: ["Notificaciones"],
+        summary: "Marcar una notificación como leída (entrenador)",
+        security: conToken,
+        parameters: [parametroId("Id de la notificación")],
+        responses: {
+          200: respuestaOk("Leída", { type: "object", properties: { notificacion: ref("Notificacion") } }, { notificacion: { ...ejemploNotificacion, leida: true } }),
+          400: error400,
+          401: error401,
+          403: error403Rol,
+          404: respuestaError("No existe o es de otro entrenador", { mensaje: "Notificación no encontrada" }),
+        },
+      },
+    },
+
+    "/notificaciones/leer-todas": {
+      patch: {
+        tags: ["Notificaciones"],
+        summary: "Marcar todas como leídas (entrenador)",
+        security: conToken,
+        responses: {
+          200: respuestaOk(
+            "Listo",
+            { type: "object", properties: { mensaje: { type: "string" }, actualizadas: { type: "integer" } } },
+            { mensaje: "Notificaciones marcadas como leídas", actualizadas: 4 }
+          ),
+          401: error401,
+          403: error403Rol,
+        },
+      },
+    },
+
+    // ─────────────── Suscripciones ───────────────
+
+    "/suscripciones/actual": {
+      get: {
+        tags: ["Suscripciones"],
+        summary: "Mi plan actual (entrenador)",
+        description: "Plan vigente, estado, vencimiento y uso de los límites. Si el Pro ya venció, aquí se pasa a FREE.",
+        security: conToken,
+        responses: {
+          200: respuestaOk("Plan", { type: "object", properties: { suscripcion: ref("Suscripcion") } }, { suscripcion: ejemploSuscripcionFree }),
+          401: error401,
+          403: error403Rol,
+        },
+      },
+    },
+
+    "/suscripciones/activar-pro": {
+      post: {
+        tags: ["Suscripciones"],
+        summary: "Activar la prueba gratuita de Pro (entrenador)",
+        description: "30 días de Pro sin cobro. Solo una vez por entrenador. No lleva body.",
+        security: conToken,
+        responses: {
+          200: respuestaOk(
+            "Prueba activada",
+            { type: "object", properties: { mensaje: { type: "string" }, suscripcion: ref("Suscripcion") } },
+            {
+              mensaje: "Prueba de Pro activada",
+              suscripcion: {
+                plan: "PRO",
+                estado: "activa",
+                fechaInicio: "2026-12-04T18:00:00.000Z",
+                fechaVencimiento: "2027-01-03T18:00:00.000Z",
+                diasRestantes: 30,
+                pruebaUtilizada: true,
+                puedeActivarPrueba: false,
+                limites: {
+                  clientes: { usados: 3, maximo: null },
+                  ejerciciosPersonalizados: { usados: 7, maximo: null },
+                  diasHistorial: null,
+                },
+              },
+            }
+          ),
+          401: error401,
+          403: error403Rol,
+          409: respuestaError("Ya tiene Pro activo o ya usó la prueba", { mensaje: "Ya usaste tu prueba gratuita de Pro" }),
+        },
+      },
+    },
+
     // ─────────────── Solicitudes ───────────────
 
     "/solicitudes": {
@@ -1404,13 +1807,57 @@ export const especificacion = {
       },
       get: {
         tags: ["Solicitudes"],
-        summary: "Mis solicitudes enviadas (cliente)",
-        description: "De la más reciente a la más vieja, con su `estadoAtencion` (`pendiente`, `atendida` o `rechazada`).",
+        summary: "Listar solicitudes (cliente: las mías; entrenador: las de mis clientes)",
+        description:
+          "**Cliente:** las que envió, con su `estadoAtencion` y la `respuesta` del entrenador. " +
+          "**Entrenador:** las que le enviaron sus clientes; acepta los filtros `estado` y `clienteId` (el cliente los ignora). " +
+          "Primero las pendientes y luego de la más reciente a la más vieja.",
         security: conToken,
+        parameters: [
+          { name: "estado", in: "query", required: false, schema: { type: "string", enum: ["pendiente", "atendida", "rechazada"] }, description: "Solo entrenador" },
+          { name: "clienteId", in: "query", required: false, schema: { type: "integer", minimum: 1 }, description: "Solo entrenador" },
+        ],
         responses: {
           200: respuestaOk("Lista", { type: "object", properties: { solicitudes: { type: "array", items: ref("Solicitud") } } }),
           401: error401,
           403: error403Rol,
+        },
+      },
+    },
+
+    "/solicitudes/{id}": {
+      patch: {
+        tags: ["Solicitudes"],
+        summary: "Atender o rechazar una solicitud (entrenador)",
+        description:
+          "Cambia una solicitud **pendiente** a `atendida` o `rechazada`, guarda la `respuesta` (opcional) y la fecha, " +
+          "y la marca como leída. Solo se responde una vez: si ya estaba atendida o rechazada responde **409**. " +
+          "Solicitudes de clientes de otro entrenador (o notificaciones que no son solicitudes) → **404**.",
+        security: conToken,
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 } }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["estado"],
+                properties: {
+                  estado: { type: "string", enum: ["atendida", "rechazada"] },
+                  respuesta: { type: "string", minLength: 1, maxLength: 1000 },
+                },
+              },
+              example: { estado: "atendida", respuesta: "Cambié la sentadilla por prensa en tu rutina" },
+            },
+          },
+        },
+        responses: {
+          200: respuestaOk("Solicitud actualizada", { type: "object", properties: { solicitud: ref("Solicitud") } }),
+          400: respuestaError("Datos inválidos", { mensaje: "Datos inválidos" }),
+          401: error401,
+          403: error403Rol,
+          404: respuestaError("No existe o no es de tus clientes", { mensaje: "Solicitud no encontrada" }),
+          409: respuestaError("Ya fue respondida", { mensaje: "La solicitud ya fue atendida" }),
         },
       },
     },

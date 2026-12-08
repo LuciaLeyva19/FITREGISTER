@@ -38,6 +38,37 @@ export const loginSchema = z.object({
     .min(1, "La contraseña es obligatoria"),
 });
 
+// ─────────────── Mi cuenta ───────────────
+
+const contrasenaActual = z
+  .string({ error: "Escribe tu contraseña actual" })
+  .min(1, "Escribe tu contraseña actual");
+
+// Solo los campos que se manden cambian. Para cambiar el correo se pide la contraseña actual
+// (lo revisa el servicio, porque solo hace falta si el correo es distinto al de ahora).
+export const editarPerfilSchema = z
+  .object({
+    nombre: registroSchema.shape.nombre.optional(),
+    apellidos: registroSchema.shape.apellidos.optional(),
+    correo: correo.optional(),
+    contrasenaActual: contrasenaActual.optional(),
+  })
+  .refine((d) => d.nombre !== undefined || d.apellidos !== undefined || d.correo !== undefined, {
+    message: "Manda al menos un dato para actualizar: nombre, apellidos o correo",
+  });
+
+export const cambiarContrasenaSchema = z
+  .object({
+    contrasenaActual,
+    contrasenaNueva: registroSchema.shape.contrasena,
+  })
+  .refine((d) => d.contrasenaNueva !== d.contrasenaActual, {
+    message: "La contraseña nueva debe ser distinta a la actual",
+    path: ["contrasenaNueva"],
+  });
+
+export const eliminarCuentaSchema = z.object({ contrasena: contrasenaActual });
+
 // ─────────────── Comunes ───────────────
 
 const idPositivo = (campo) =>
@@ -172,7 +203,18 @@ const fechasEnOrden = [
 ];
 
 export const crearRutinaSchema = camposRutina
-  .extend({ clienteId: idPositivo("clienteId") })
+  .extend({
+    clienteId: idPositivo("clienteId"),
+    // Opcional. La app lo genera una vez por rutina (p. ej. un UUID) y lo repite en cada
+    // reintento: si ya se creó una rutina con él, se regresa esa en lugar de crear otra.
+    operacionId: z
+      .string({ error: "operacionId debe ser texto" })
+      .trim()
+      .min(8, "operacionId debe tener al menos 8 caracteres")
+      .max(100, "operacionId debe tener máximo 100 caracteres")
+      .regex(/^[A-Za-z0-9_:.-]+$/, "operacionId solo admite letras, números y _ : . -")
+      .optional(),
+  })
   .refine(...fechasEnOrden);
 
 // Al editar no se puede cambiar de cliente; los días se reemplazan completos
@@ -256,6 +298,45 @@ export const crearSolicitudSchema = z.object({
     .trim()
     .min(2, "El mensaje debe tener al menos 2 caracteres")
     .max(1000, "El mensaje debe tener máximo 1000 caracteres"),
+});
+
+const ESTADOS_ATENCION = ["pendiente", "atendida", "rechazada"];
+
+// GET /solicitudes?estado=pendiente&clienteId=3 (los filtros solo aplican al entrenador)
+export const filtroSolicitudesSchema = z.object({
+  estado: z
+    .enum(ESTADOS_ATENCION, { error: `estado debe ser uno de: ${ESTADOS_ATENCION.join(", ")}` })
+    .optional(),
+  clienteId: z.coerce.number().int().positive("clienteId debe ser mayor que 0").optional(),
+});
+
+// PATCH /solicitudes/:id — el entrenador la atiende o la rechaza (con respuesta opcional)
+export const atenderSolicitudSchema = z.object({
+  estado: z.enum(["atendida", "rechazada"], {
+    error: "estado debe ser 'atendida' o 'rechazada'",
+  }),
+  respuesta: z
+    .string({ error: "respuesta debe ser texto" })
+    .trim()
+    .min(1, "La respuesta no puede ir vacía")
+    .max(1000, "La respuesta debe tener máximo 1000 caracteres")
+    .optional(),
+});
+
+// ─────────────── Notificaciones ───────────────
+
+// GET /notificaciones?soloNoLeidas=true&limite=20 (los query params llegan como texto)
+export const filtroNotificacionesSchema = z.object({
+  soloNoLeidas: z
+    .enum(["true", "false"], { error: "soloNoLeidas debe ser true o false" })
+    .transform((valor) => valor === "true")
+    .optional(),
+  limite: z.coerce
+    .number({ error: "limite debe ser un número" })
+    .int("limite debe ser un número entero")
+    .min(1, "limite mínimo 1")
+    .max(100, "limite máximo 100")
+    .optional(),
 });
 
 // ─────────────── Cuestionario ───────────────

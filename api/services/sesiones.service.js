@@ -4,6 +4,7 @@ import { obtenerClienteId, obtenerEntrenadorId } from "./perfiles.service.js";
 import { verificarClienteVinculado } from "./clientes.service.js";
 import { obtenerPlan } from "./planes.service.js";
 import { buscarRutinaActiva } from "./rutinas.service.js";
+import { notificar, nombreDelCliente } from "./notificaciones.service.js";
 import { LIMITES_FREE } from "../utils/planes.js";
 import {
   aTexto,
@@ -80,7 +81,7 @@ export async function crearSesion(usuarioId, { rutinaDiaId, registros }) {
   const dia = await prisma.rutinaDia.findFirst({
     where: { id: rutinaDiaId, rutina: { clienteId } },
     include: {
-      rutina: { select: { id: true, estado: true } },
+      rutina: { select: { id: true, estado: true, entrenadorId: true } },
       ejercicios: { select: { id: true, ejercicioId: true } },
     },
   });
@@ -134,6 +135,14 @@ export async function crearSesion(usuarioId, { rutinaDiaId, registros }) {
       },
     },
     include: { registros: { orderBy: { id: "asc" } } },
+  });
+
+  // Avisa al entrenador que asignó la rutina
+  await notificar({
+    entrenadorId: dia.rutina.entrenadorId,
+    clienteId,
+    tipo: "sesion_completada",
+    mensaje: `${await nombreDelCliente(clienteId)} registró su entrenamiento "${dia.nombre}" (${registros.length} ${registros.length === 1 ? "serie" : "series"})`,
   });
 
   return sesionPublica(sesion);
