@@ -535,6 +535,10 @@ export const especificacion = {
     { name: "Salud", description: "Estado del servidor" },
     { name: "Autenticación", description: "Registro, inicio de sesión y perfil" },
     {
+      name: "Mi cuenta",
+      description: "Datos de la cuenta del usuario autenticado (entrenador o cliente): editar, cambiar contraseña y eliminarla.",
+    },
+    {
       name: "Vinculación",
       description:
         "Código del entrenador y vinculación del cliente con ese código. " +
@@ -760,8 +764,142 @@ export const especificacion = {
               },
             },
           },
-          401: respuestaError("Sin token o token inválido", { mensaje: "Token requerido" }),
+          401: respuestaError("Sin token, token inválido o cuenta desactivada", { mensaje: "Cuenta desactivada" }),
           404: respuestaError("El usuario ya no existe", { mensaje: "Usuario no encontrado" }),
+        },
+      },
+      patch: {
+        tags: ["Mi cuenta"],
+        summary: "Editar nombre, apellidos o correo",
+        description:
+          "Solo cambian los campos que se manden (al menos uno). Para cambiar el **correo** hay que mandar " +
+          "`contrasenaActual`. Responde el perfil actualizado, igual que `GET /auth/perfil`. El token no cambia.",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  nombre: { type: "string", minLength: 2, maxLength: 100 },
+                  apellidos: { type: "string", minLength: 2, maxLength: 100 },
+                  correo: { type: "string", format: "email" },
+                  contrasenaActual: { type: "string", description: "Obligatoria solo si cambia el correo" },
+                },
+              },
+              examples: {
+                nombre: { summary: "Cambiar nombre", value: { nombre: "Carlos", apellidos: "Ruiz López" } },
+                correo: { summary: "Cambiar correo", value: { correo: "carlos.nuevo@correo.com", contrasenaActual: "Segura123" } },
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Perfil actualizado",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    usuario: { oneOf: [{ $ref: "#/components/schemas/PerfilCliente" }, { $ref: "#/components/schemas/Usuario" }] },
+                  },
+                },
+              },
+            },
+          },
+          400: respuestaError("Datos inválidos, falta la contraseña o es incorrecta", {
+            mensaje: "La contraseña es incorrecta",
+            errores: [{ campo: "contrasenaActual", mensaje: "La contraseña es incorrecta" }],
+          }),
+          401: respuestaError("Sin token o cuenta desactivada", { mensaje: "Cuenta desactivada" }),
+          409: respuestaError("El correo ya lo usa otra cuenta", { mensaje: "El correo ya está registrado" }),
+        },
+      },
+    },
+
+    "/auth/contrasena": {
+      patch: {
+        tags: ["Mi cuenta"],
+        summary: "Cambiar contraseña",
+        description: "Pide la contraseña actual. La nueva sigue las reglas del registro (8 a 72 caracteres) y debe ser distinta.",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["contrasenaActual", "contrasenaNueva"],
+                properties: {
+                  contrasenaActual: { type: "string" },
+                  contrasenaNueva: { type: "string", minLength: 8, maxLength: 72 },
+                },
+              },
+              example: { contrasenaActual: "Segura123", contrasenaNueva: "OtraSegura456" },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Contraseña cambiada",
+            content: { "application/json": { example: { mensaje: "Contraseña actualizada" } } },
+          },
+          400: respuestaError("Datos inválidos o contraseña actual incorrecta", {
+            mensaje: "La contraseña es incorrecta",
+            errores: [{ campo: "contrasenaActual", mensaje: "La contraseña es incorrecta" }],
+          }),
+          401: respuestaError("Sin token o cuenta desactivada", { mensaje: "Cuenta desactivada" }),
+        },
+      },
+    },
+
+    "/auth/cuenta": {
+      delete: {
+        tags: ["Mi cuenta"],
+        summary: "Eliminar (desactivar) la cuenta",
+        description:
+          "Pide la contraseña como confirmación. La cuenta se **desactiva**, no se borra: ya no puede iniciar sesión " +
+          "(403) y su token deja de servir (401 \"Cuenta desactivada\"). El correo sigue ocupado.\n\n" +
+          "**Entrenador:** sus clientes quedan desvinculados (pueden unirse a otro entrenador), sus rutinas activas pasan a " +
+          "`finalizada`, sus solicitudes pendientes se rechazan con la respuesta \"Tu entrenador cerró su cuenta\" y su código " +
+          "de vinculación deja de funcionar.\n\n" +
+          "**Cliente:** se desvincula de su entrenador y su rutina activa pasa a `finalizada`.\n\n" +
+          "En ambos casos **el historial de entrenamientos se conserva**: el cliente lo sigue viendo en `GET /sesiones`.",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { type: "object", required: ["contrasena"], properties: { contrasena: { type: "string" } } },
+              example: { contrasena: "Segura123" },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Cuenta desactivada",
+            content: {
+              "application/json": {
+                examples: {
+                  entrenador: {
+                    summary: "Entrenador",
+                    value: { mensaje: "Cuenta eliminada", resumen: { clientesDesvinculados: 3, rutinasFinalizadas: 2, solicitudesRechazadas: 1 } },
+                  },
+                  cliente: {
+                    summary: "Cliente",
+                    value: { mensaje: "Cuenta eliminada", resumen: { entrenadorDesvinculado: true, rutinasFinalizadas: 1 } },
+                  },
+                },
+              },
+            },
+          },
+          400: respuestaError("Falta la contraseña o es incorrecta", {
+            mensaje: "La contraseña es incorrecta",
+            errores: [{ campo: "contrasena", mensaje: "La contraseña es incorrecta" }],
+          }),
+          401: respuestaError("Sin token o cuenta ya desactivada", { mensaje: "Cuenta desactivada" }),
         },
       },
     },

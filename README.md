@@ -147,6 +147,9 @@ Todas las rutas empiezan con `/api/v1`. Las rutas protegidas necesitan el encabe
 | `POST /auth/registro` | Público | Crear cuenta: `{ nombre, apellidos, correo, contrasena, rol }` |
 | `POST /auth/login` | Público | Iniciar sesión: `{ correo, contrasena }` |
 | `GET /auth/perfil` | Con token | Datos del usuario autenticado (el cliente también recibe su entrenador y su objetivo/experiencia) |
+| `PATCH /auth/perfil` | Con token | Editar nombre, apellidos o correo (el correo pide `contrasenaActual`) |
+| `PATCH /auth/contrasena` | Con token | Cambiar contraseña: `{ contrasenaActual, contrasenaNueva }` |
+| `DELETE /auth/cuenta` | Con token | Eliminar la cuenta con `{ contrasena }`: se desactiva, se cierran vínculos y rutinas activas, y el historial se conserva |
 | `GET /vinculos/codigo` | Entrenador | Ver su código de vinculación |
 | `POST /vinculos/codigo` | Entrenador | Generar un código nuevo |
 | `POST /vinculos` | Cliente | Vincularse con un entrenador: `{ codigo }` |

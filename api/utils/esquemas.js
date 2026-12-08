@@ -38,6 +38,37 @@ export const loginSchema = z.object({
     .min(1, "La contraseña es obligatoria"),
 });
 
+// ─────────────── Mi cuenta ───────────────
+
+const contrasenaActual = z
+  .string({ error: "Escribe tu contraseña actual" })
+  .min(1, "Escribe tu contraseña actual");
+
+// Solo los campos que se manden cambian. Para cambiar el correo se pide la contraseña actual
+// (lo revisa el servicio, porque solo hace falta si el correo es distinto al de ahora).
+export const editarPerfilSchema = z
+  .object({
+    nombre: registroSchema.shape.nombre.optional(),
+    apellidos: registroSchema.shape.apellidos.optional(),
+    correo: correo.optional(),
+    contrasenaActual: contrasenaActual.optional(),
+  })
+  .refine((d) => d.nombre !== undefined || d.apellidos !== undefined || d.correo !== undefined, {
+    message: "Manda al menos un dato para actualizar: nombre, apellidos o correo",
+  });
+
+export const cambiarContrasenaSchema = z
+  .object({
+    contrasenaActual,
+    contrasenaNueva: registroSchema.shape.contrasena,
+  })
+  .refine((d) => d.contrasenaNueva !== d.contrasenaActual, {
+    message: "La contraseña nueva debe ser distinta a la actual",
+    path: ["contrasenaNueva"],
+  });
+
+export const eliminarCuentaSchema = z.object({ contrasena: contrasenaActual });
+
 // ─────────────── Comunes ───────────────
 
 const idPositivo = (campo) =>
