@@ -24,3 +24,6 @@ CLAUDE.md
 
 # Cliente generado por Prisma
 api/generated/
+
+# servicio de notificaciones push
+movil/android/app/google-services.json

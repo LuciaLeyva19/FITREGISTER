@@ -6,11 +6,14 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import type { AuthResponse, LoginRequest, RegistroRequest } from '../models/auth.models';
 
+import { NotificationService } from './notification.service'; // <-- 1. Importamos
+
 const TOKEN_KEY = 'fr_token';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private http = inject(HttpClient);
+  private notificationService = inject(NotificationService); // <-- 2. Inyectamos
   private base = `${environment.apiUrl}/auth`;
   private token: string | null = null;
 
@@ -26,7 +29,13 @@ export class AuthService {
     const respuesta = environment.usarMock
       ? await this.simular(datos.correo)
       : this.adaptar(await firstValueFrom(this.http.post<unknown>(`${this.base}/login`, this.cuerpoLogin(datos))));
-    return this.iniciarSesion(respuesta);
+    
+    const sesion = await this.iniciarSesion(respuesta);
+    
+    // ✅ 3. Inicializamos las notificaciones push al iniciar sesión
+    await this.notificationService.initPush();
+    
+    return sesion;
   }
 
   async registro(datos: RegistroRequest): Promise<AuthResponse> {
@@ -38,6 +47,9 @@ export class AuthService {
 
   // El JWT no se "invalida" en el servidor al salir: basta con olvidarlo en el teléfono
   async logout(): Promise<void> {
+    // ✅ 4. Eliminamos el token de notificaciones antes de cerrar sesión
+    await this.notificationService.eliminarToken();
+    
     this.token = null;
     await Preferences.remove({ key: TOKEN_KEY });
   }

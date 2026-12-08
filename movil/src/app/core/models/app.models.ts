@@ -75,5 +75,10 @@ export interface PerfilUsuario {
   cuestionario: {
     objetivo: string;
     experiencia: string;
+    disponibilidad: string;
+    equipo: string | null;
+    lesiones: string | null;
+    limitaciones: string | null;
+    observaciones: string | null;
   } | null;
 }
